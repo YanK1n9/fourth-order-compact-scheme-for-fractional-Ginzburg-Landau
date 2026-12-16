@@ -1,6 +1,6 @@
 # time_order
 
-h = 1/128, theta = 0, u = (1-x^2)^8 (1-y^2)^9 e^(it). The last two columns compare the solutions at T = 1 for tau and tau/2 (spatial error cancels), the clean measure of the temporal order.
+h = 1/64, theta = 0, u = (1-x^2)^8 (1-y^2)^9 e^(it). The last two columns compare the solutions at T = 1 for tau and tau/2 (spatial error cancels), the clean measure of the temporal order.
 
 | (α, β) | τ | max L² error | order | ‖U_τ(T) − U_τ/2(T)‖ | order |
 |---|---|---|---|---|---|

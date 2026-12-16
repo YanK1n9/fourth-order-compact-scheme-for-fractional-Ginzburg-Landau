@@ -1,6 +1,6 @@
 # theta
 
-h = 1/128, alpha = beta = 1.5, u = (1-x^2)^8 (1-y^2)^9 e^(it).
+h = 1/64, alpha = beta = 1.5, u = (1-x^2)^8 (1-y^2)^9 e^(it).
 
 | θ | τ | max L² error | order | L² error at T | order |
 |---|---|---|---|---|---|

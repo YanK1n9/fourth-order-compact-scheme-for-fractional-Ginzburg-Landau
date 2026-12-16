@@ -71,15 +71,15 @@ def exp_space():
         errs = []
         for n in ns:
             e = solve_mms(a, b, n, Kof(n), px=px, py=py)[0]
-            tb.row(f'({a}, {b})', f'{px}, {py}', f'1/{n}', f'{e:.3e}', f'{order(errs[-1], e):.2f}' if errs else '')
+            tb.row(f'({a}, {b})', f'{px}, {py}', f'1/{n // 2}', f'{e:.3e}', f'{order(errs[-1], e):.2f}' if errs else '')
             errs.append(e)
-        ax.loglog(1 / np.array(ns), errs, 'o-' if px == 8 else 's--',
+        ax.loglog(2 / np.array(ns), errs, 'o-' if px == 8 else 's--',
                   label=f'α={a}, β={b}' + ('' if px == 8 else ', p=4 (low regularity)'))
-    hs = 1 / np.array(ns)
+    hs = 2 / np.array(ns)   # n intervals on (-1, 1)
     ax.loglog(hs, 2 * errs[0] * (hs / hs[0]) ** 4, 'k:', label='slope 4')
     ax.set_xlabel('h'); ax.set_ylabel('max discrete L² error'); ax.legend(fontsize=7)
     ax.grid(True, which='both', alpha=.3); fig.tight_layout(); fig.savefig(os.path.join(OUT, 'space_order.png'), dpi=150)
-    tb.save('tau = 1/4000 (h <= 1/64) and 1/16000 (h = 1/128), theta = 0, '
+    tb.save('tau = 1/4000 (h <= 1/32) and 1/16000 (h = 1/64), theta = 0, '
             'u = (1-x^2)^px (1-y^2)^py e^(it). p = 4 is the manuscript\'s test function: its zero '
             'extension is less smooth at x, y = ±1 (the local truncation error there is only about '
             'third order), but the global error still shows fourth order on these grids.')
@@ -104,7 +104,7 @@ def exp_time():
     ax.loglog(ts, 2 * emax[0] * (ts / ts[0]) ** 2, 'k:', label='slope 2')
     ax.set_xlabel('τ'); ax.set_ylabel('L² error'); ax.legend(fontsize=7)
     ax.grid(True, which='both', alpha=.3); fig.tight_layout(); fig.savefig(os.path.join(OUT, 'time_order.png'), dpi=150)
-    tb.save(f'h = 1/{n}, theta = 0, u = (1-x^2)^8 (1-y^2)^9 e^(it). The last two columns compare the '
+    tb.save(f'h = 1/{n // 2}, theta = 0, u = (1-x^2)^8 (1-y^2)^9 e^(it). The last two columns compare the '
             'solutions at T = 1 for tau and tau/2 (spatial error cancels), the clean measure of the temporal order.')
 
 
@@ -124,7 +124,7 @@ def exp_theta():
         ax.loglog(1 / np.array(Ks), em, 'o-', label=f'θ = {th}')
     ax.set_xlabel('τ'); ax.set_ylabel('max L² error'); ax.legend(fontsize=7)
     ax.grid(True, which='both', alpha=.3); fig.tight_layout(); fig.savefig(os.path.join(OUT, 'theta.png'), dpi=150)
-    tb.save(f'h = 1/{n}, alpha = beta = 1.5, u = (1-x^2)^8 (1-y^2)^9 e^(it).')
+    tb.save(f'h = 1/{n // 2}, alpha = beta = 1.5, u = (1-x^2)^8 (1-y^2)^9 e^(it).')
 
 
 # ------------------------------------------------------------------ CPU comparison
@@ -146,7 +146,7 @@ def exp_cpu():
             sols[m] = U
             it = st.get('cocg_iters_mean')
             diff = f'{l2(P, U - sols["adi-lu"]):.1e}' if m.startswith('adi-') and m != 'adi-lu' and 'adi-lu' in sols else ''
-            tb.row(f'1/{n}', n - 1, m, f'{wall / K:.3g}', f'{wall:.3g}',
+            tb.row(f'1/{n // 2}', n - 1, m, f'{wall / K:.3g}', f'{wall:.3g}',
                    f'{it[0]:.1f}, {it[1]:.1f}' if it else '', diff)
             rows.setdefault(m, []).append((n, wall / K))
     fig, ax = plt.subplots(figsize=(5, 4))
