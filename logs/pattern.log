@@ -1,0 +1,5 @@
+alpha=1.2: 139.2s {'cocg_iters_mean': [6.035833333333334, 6.0275], 'cocg_iters_max': [7, 7]}
+alpha=1.5: 139.8s {'cocg_iters_mean': [6.019166666666667, 6.016666666666667], 'cocg_iters_max': [7, 7]}
+alpha=1.8: 138.8s {'cocg_iters_mean': [6.0, 6.0008333333333335], 'cocg_iters_max': [6, 7]}
+alpha=2.0: 89.9s {'cocg_iters_mean': [3.0, 3.0], 'cocg_iters_max': [3, 3]}
+[pattern] done in 508s
