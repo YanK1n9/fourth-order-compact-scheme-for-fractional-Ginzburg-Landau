@@ -10,8 +10,8 @@ MATLAB and Python (NumPy/SciPy) implementation of a linearized fourth-order comp
 |---|---|
 | Time | BDF2-θ, linearized by extrapolation |
 | Space | Fractional centered difference with a fourth-order compact operator (1 < α, β ≤ 2) |
-| Solver | Multi-step compact ADI |
-| Theory | Stability and convergence in the discrete L² norm, O(τ² + h⁴) under the optimal step ratio (energy method) |
+| Solver | Multi-step compact ADI; 1D Toeplitz systems solved directly by the Gohberg–Semencul formula, O(M² log M) per step |
+| Theory | Solvability, stability and convergence O(τ² + h⁴) in the discrete L² norm (energy method), for 0 ≤ θ ≤ ν/(ν + \|ν + iη\|) |
 
 ## Numerical verification
 
@@ -44,6 +44,10 @@ The space and time orders are measured separately (`convergence_study.py`, about
 
 (α, β) = (1.2, 1.8) and (1.8, 1.2) give identical results because the test solution is symmetric in x and y (orders 4.07, 4.06, 4.08 in space). With p = 4 the zero extension of (1−x²)⁴ is only C³ at x = ±1, yet the global error still converges at fourth order; `experiments.py` repeats the test with the smoother, non-symmetric (1−x²)⁸(1−y²)⁹ and also gets 4.00. Full tables: [`convergence_table.md`](convergence_table.md).
 
+## Manuscript
+
+The rewritten manuscript is in [`manuscript/`](manuscript), in English ([`paper_en.pdf`](manuscript/paper_en.pdf)) and Chinese ([`paper_zh.pdf`](manuscript/paper_zh.pdf)), with LaTeX sources (compile with `xelatex`). Compared with the earlier draft (the PDF in the repository root), it has a new abstract and introduction, a new energy identity for BDF2-θ, an estimate for the complex coefficient ν + iη, the fast solver, and numerical results that test the spatial and temporal orders separately. The references were checked against Crossref.
+
 ## Fast solver and further experiments
 
 `fgl_fast.py` solves the same scheme with FFT-based Toeplitz products. Each 1D system of the ADI factorization is solved directly by the Gohberg–Semencul formula at O(M² log M) cost per step; a τ(DST)-preconditioned COCG solver is also included. `experiments.py` runs space and time order tests with a non-symmetric solution, the effect of θ, CPU timings and a Benjamin–Feir pattern example. Results are in `results/`, with a summary (in Chinese) in [`RESULTS.md`](RESULTS.md).
@@ -74,7 +78,8 @@ Earlier versions of the MATLAB script built the source term only for the first t
 - `ADI_BDF2_theta8.m` — MATLAB implementation of the same scheme
 - `fgl_fast.py`, `manufactured.py`, `experiments.py` — fast FFT/Gohberg–Semencul solver and experiments; outputs in `results/`, `logs/`, summary in `RESULTS.md`
 - `exact8.m` — exact solution of the test problem (for reference; the scripts build it inline)
-- `空间分数阶金茨堡朗道方程的四阶紧致差分格式.pdf` — manuscript with derivation, stability/convergence proofs and numerical results
+- `manuscript/` — rewritten manuscript (English and Chinese, LaTeX + PDF)
+- `空间分数阶金茨堡朗道方程的四阶紧致差分格式.pdf` — earlier draft of the manuscript (superseded by `manuscript/`)
 
 ## Authors
 
