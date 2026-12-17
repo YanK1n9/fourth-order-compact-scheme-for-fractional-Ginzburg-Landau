@@ -11,6 +11,8 @@ Zenodo 上建议建两条记录：一条归档代码（自动），一条放论�
 3. 回到 GitHub 仓库 → **Releases** → **Draft a new release**，标签填 `v1.0`，标题填 `v1.0`，点 **Publish release**。
 4. 几分钟后 Zenodo 自动生成记录和 DOI。
 
+**状态：已完成。** v1.0.1 已归档，DOI：10.5281/zenodo.25333555（https://doi.org/10.5281/zenodo.25333555）。
+
 ## 记录二：论文预印本（手动上传）
 
 在 https://zenodo.org/uploads/new 新建记录，按下表填写：

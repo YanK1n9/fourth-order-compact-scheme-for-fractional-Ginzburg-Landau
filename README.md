@@ -1,5 +1,7 @@
 # Fourth-Order Compact ADI Scheme for the 2D Space-Fractional Ginzburg–Landau Equation
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25333555.svg)](https://doi.org/10.5281/zenodo.25333555)
+
 MATLAB and Python (NumPy/SciPy) implementation of a linearized fourth-order compact finite-difference scheme for the two-dimensional space-fractional complex Ginzburg–Landau equation with Riesz derivatives.
 
 二维空间分数阶复金茨堡–朗道方程的线性化四阶紧致差分格式（BDF2-θ 时间离散 + 紧致分数阶中心差分 + ADI 快速求解）的 MATLAB 与 Python 实现。

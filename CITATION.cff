@@ -9,9 +9,15 @@ authors:
   - family-names: Liu
     given-names: Yang
     affiliation: "School of Mathematical Sciences, Inner Mongolia University"
+doi: "10.5281/zenodo.25333555"
+version: "1.0.1"
 repository-code: "https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau"
 license: MIT
 date-released: "2026-12-17"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25333555"
+    description: "Zenodo archive of release v1.0.1"
 keywords:
   - space-fractional Ginzburg-Landau equation
   - BDF2-theta
