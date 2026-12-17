@@ -1,0 +1,34 @@
+{
+  "title": "Fourth-order compact BDF2-θ ADI scheme for the 2D space-fractional complex Ginzburg–Landau equation: code, data and manuscript",
+  "upload_type": "software",
+  "description": "<p>Code, numerical results and manuscript (English and Chinese) for the paper “A linearized fourth-order compact BDF2-θ ADI scheme with a fast Toeplitz direct solver for the two-dimensional space-fractional complex Ginzburg–Landau equation”.</p><p>We study a linearized finite difference method for the two-dimensional complex Ginzburg-Landau equation with Riesz space-fractional derivatives of orders 1<α,β≤ 2. Time is discretized by the two-step BDF2-θ family, which contains the standard BDF2 method (θ=0); the cubic term is linearized by extrapolation and space is discretized by fractional centered differences combined with a fourth-order compact operator. We prove unique solvability, stability with respect to the initial data and convergence of order O(τ²+h⁴) in the discrete L² norm. The analysis is based on a new energy identity for the BDF2-θ operator, and it treats the complex diffusion coefficient ν+iη explicitly, which leads to the sufficient condition θ≤ ν/(ν+|ν+iη|). For an efficient implementation we use a multistep compact ADI factorization. Each one-dimensional system is a dense complex symmetric Toeplitz system, which we solve directly with the Gohberg-Semencul formula: after a single Levinson recursion, a solve costs six FFTs, so one time step costs O(M²log M) operations and the operators need O(M) memory. Numerical experiments measure the spatial and temporal orders separately and confirm 4 and 2. Larger θ reduces the time error constant by up to 36%. On a single core the fast solver is up to 2.5 times faster than dense LU factorization for M=4095 unknowns per direction. A Benjamin-Feir unstable example shows how the fractional order changes the cellular patterns. We also point out that the compact operator must be applied to the source term including its boundary values: dropping them reduces the observed spatial order to below two.</p>",
+  "creators": [
+    {
+      "name": "Wang, Guoyan",
+      "affiliation": "School of Mathematical Sciences, Inner Mongolia University"
+    },
+    {
+      "name": "Liu, Yang",
+      "affiliation": "School of Mathematical Sciences, Inner Mongolia University"
+    }
+  ],
+  "keywords": [
+    "space-fractional Ginzburg-Landau equation",
+    "BDF2-theta",
+    "compact finite difference",
+    "ADI method",
+    "Gohberg-Semencul formula",
+    "Toeplitz",
+    "numerical analysis"
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau",
+      "relation": "isSupplementTo",
+      "resource_type": "software",
+      "scheme": "url"
+    }
+  ]
+}
