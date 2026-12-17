@@ -46,7 +46,7 @@ The space and time orders are measured separately (`convergence_study.py`, about
 
 ## Manuscript
 
-The rewritten manuscript is in [`manuscript/`](manuscript), in English ([`paper_en.pdf`](manuscript/paper_en.pdf)) and Chinese ([`paper_zh.pdf`](manuscript/paper_zh.pdf)), with LaTeX sources (compile with `xelatex`). Compared with the earlier draft (the PDF in the repository root), it has a new abstract and introduction, a new energy identity for BDF2-θ, an estimate for the complex coefficient ν + iη, the fast solver, and numerical results that test the spatial and temporal orders separately. The references were checked against Crossref.
+The rewritten manuscript is in [`manuscript/`](manuscript), in English ([`paper_en.pdf`](manuscript/paper_en.pdf)) and Chinese ([`paper_zh.pdf`](manuscript/paper_zh.pdf)), with LaTeX sources (compile with `xelatex`). Compared with the earlier draft (the PDF in the repository root), it has a new abstract and introduction, a new energy identity for BDF2-θ, an estimate for the complex coefficient ν + iη, the fast solver, and numerical results that test the spatial and temporal orders separately. The references were checked against Crossref. A ready-to-upload arXiv package with metadata is in [`manuscript/arxiv/`](manuscript/arxiv). To cite this work, use the "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)).
 
 ## Fast solver and further experiments
 

@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use this code or the manuscript, please cite it as below."
+title: "Fourth-order compact BDF2-theta ADI scheme for the 2D space-fractional complex Ginzburg-Landau equation"
+type: software
+authors:
+  - family-names: Wang
+    given-names: Guoyan
+    affiliation: "School of Mathematical Sciences, Inner Mongolia University"
+  - family-names: Liu
+    given-names: Yang
+    affiliation: "School of Mathematical Sciences, Inner Mongolia University"
+repository-code: "https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau"
+license: MIT
+date-released: "2026-12-17"
+keywords:
+  - space-fractional Ginzburg-Landau equation
+  - BDF2-theta
+  - compact finite difference
+  - ADI method
+  - Gohberg-Semencul formula
+  - Toeplitz
+preferred-citation:
+  type: article
+  title: "A linearized fourth-order compact BDF2-theta ADI scheme with a fast Toeplitz direct solver for the two-dimensional space-fractional complex Ginzburg-Landau equation"
+  authors:
+    - family-names: Wang
+      given-names: Guoyan
+      affiliation: "School of Mathematical Sciences, Inner Mongolia University"
+    - family-names: Liu
+      given-names: Yang
+      affiliation: "School of Mathematical Sciences, Inner Mongolia University"
+  year: 2026
+  status: preprint
+  url: "https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau/blob/main/manuscript/paper_en.pdf"
