@@ -1,0 +1,437 @@
+\documentclass[11pt,UTF8]{ctexart}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx,booktabs,multirow,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\newtheorem{theorem}{定理}[section]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{注}
+\renewcommand{\proofname}{证明}
+
+\newcommand{\Ah}{\mathcal{A}_h}
+\newcommand{\Lh}{\mathcal{L}_h}
+\renewcommand{\Re}{\operatorname{Re}}
+\renewcommand{\Im}{\operatorname{Im}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\Dt}{\mathcal{D}_\tau}
+
+\title{二维空间分数阶复 Ginzburg--Landau 方程的线性化四阶紧致 BDF2-$\theta$ ADI 格式及 Toeplitz 快速直接解法}
+\author{王国彦 \quad 刘洋\\[2pt]
+\small 内蒙古大学数学科学学院，呼和浩特}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文研究带 Riesz 空间分数阶导数（$1<\alpha,\beta\le2$）的二维复 Ginzburg--Landau 方程的线性化有限差分方法。时间方向采用两步 BDF2-$\theta$ 格式族（$\theta=0$ 即标准 BDF2），三次非线性项用外推线性化，空间方向采用分数阶中心差分结合四阶紧致算子。我们证明了格式的唯一可解性、关于初值的稳定性以及离散 $L^2$ 范数下 $O(\tau^2+h^4)$ 阶收敛。分析基于 BDF2-$\theta$ 算子的一个新的能量恒等式，并且显式处理了复扩散系数 $\nu+\mathrm{i}\eta$，由此得到充分条件 $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$。为了高效求解，我们采用多步紧致 ADI 分裂。每个一维方程组都是稠密的复对称 Toeplitz 方程组，我们用 Gohberg--Semencul 公式直接求解：只需做一次 Levinson 递推，之后每次求解仅需 6 次 FFT，因此每个时间步的计算量为 $O(M^2\log M)$，算子只需 $O(M)$ 存储。数值实验分别测量了空间阶和时间阶，结果分别为 4 和 2。$\theta$ 增大可使时间误差常数最多减小 $36\%$。单核条件下，当每个方向有 $M=4095$ 个未知量时，快速解法比稠密 LU 分解快 $2.5$ 倍。一个 Benjamin--Feir 不稳定算例展示了分数阶对胞状斑图的影响。此外我们指出：紧致算子作用于源项时必须包含源项的边界值，否则实测空间阶会降到 2 以下。
+
+\medskip\noindent\textbf{关键词：}空间分数阶 Ginzburg--Landau 方程；BDF2-$\theta$ 格式；紧致差分；ADI 方法；Gohberg--Semencul 公式；收敛性
+
+\medskip\noindent\textbf{MSC (2020)：}65M06, 65M12, 65F05, 35R11
+\end{abstract}
+
+\section{引言}
+
+复 Ginzburg--Landau（CGL）方程是 Hopf 分岔附近系统的普适振幅方程，可描述从超导、超流到非线性光学和化学湍流等多种现象 \cite{GL1950,AK2002}。用分数阶 Laplace 算子代替 Laplace 算子可以刻画长程（Lévy 型）相互作用；Tarasov 和 Zaslavsky 针对分形介质以及具有长程相互作用的耦合振子推导了这类分数阶 CGL 方程 \cite{TZ2005,TZ2006}。分数阶 CGL 方程的适定性和长时间动力学见 \cite{PG2013,GH2013,LL2013,LBLZ2015}。
+
+一维分数阶 CGL 方程的数值方法包括隐式中点差分格式 \cite{WH2016}、Galerkin 有限元 \cite{LHW2017} 以及针对耦合方程组的格式 \cite{PJH2020}。到了二维，非局部算子的计算量成为主要难点。Zhang 等 \cite{ZLPR2020} 基于分数阶中心差分提出了二维空间分数阶非线性 CGL 方程的线性化 ADI 格式并证明了收敛性；Mohebbi \cite{M2018} 提出了快速分步方法，但没有理论分析。与之密切相关的高阶紧致 ADI 格式也已用于空间分数阶非线性 Schrödinger 方程 \cite{ZSH2014,WH2016b}。本文采用的 Riesz 导数四阶紧致逼近源自 Hao、Sun 和 Cao \cite{HSC2015}，其基础的分数阶中心差分源自 Ortigueira \cite{O2006} 以及 Çelik 和 Duman \cite{CD2012}。
+
+BDF2-$\theta$ 是一族单参数的二阶两步公式，它在偏移节点 $t_{k+1-\theta}$ 处逼近时间导数，$\theta=0$ 即 BDF2。该方法已与紧致格式结合用于 Gray--Scott 模型等分数阶反应扩散系统 \cite{CLLG2023}。本文在 \cite{ZLPR2020,CLLG2023} 的基础上做了以下四方面工作。
+\begin{enumerate}
+\item 对二维分数阶 CGL 方程构造线性化紧致 BDF2-$\theta$ 格式，并证明其稳定性和 $O(\tau^2+h^4)$ 阶收敛。证明依赖 BDF2-$\theta$ 的一个简短能量恒等式（引理~\ref{lem:bdf}），以及一个处理分数阶算子前复系数 $\nu+\mathrm{i}\eta$ 的估计（引理~\ref{lem:lam}）。系数为实数时，后者就是 \cite{CLLG2023} 中使用的正性结论；系数为复数时，它要求 $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$。
+\item 证明多步紧致 ADI 分裂与不分裂格式只相差一个 $O(\tau^2)$ 项，并且每个因子都非奇异。
+\item 用 Gohberg--Semencul 公式 \cite{GS1972} 直接求解 ADI 方法中的一维复对称 Toeplitz 方程组。每个时间步计算量为 $O(M^2\log M)$，每个算子存储量为 $O(M)$，无需迭代，也无需预条件子。
+\item 数值实验分别测量空间阶和时间阶，量化 $\theta$ 的影响，比较不同求解器的实际耗时，并用 Benjamin--Feir 不稳定算例展示分数阶动力学。我们还指出了带源项的紧致格式在实现上的一个易错点（注~\ref{rem:boundary}）。
+\end{enumerate}
+
+全文安排如下：第~\ref{sec:prelim} 节给出记号和辅助引理；第~\ref{sec:scheme} 节推导格式；第~\ref{sec:analysis} 节进行理论分析；第~\ref{sec:adi} 节给出 ADI 分裂与快速解法；第~\ref{sec:num} 节为数值实验；第~\ref{sec:concl} 节为结论。
+
+\section{预备知识}\label{sec:prelim}
+
+\subsection{问题}
+考虑
+\begin{align}
+&\partial_t u-(\nu+\mathrm{i}\eta)\bigl(\partial_x^{\alpha}+\partial_y^{\beta}\bigr)u+(\kappa+\mathrm{i}\zeta)\abs{u}^2u-\gamma u=f, && (x,y)\in\Omega,\ 0<t\le T, \label{eq:cgl}\\
+&u(x,y,t)=0, && (x,y)\in\mathbb{R}^2\setminus\Omega,\ 0<t\le T,\label{eq:bc}\\
+&u(x,y,0)=\varphi(x,y), && (x,y)\in\mathbb{R}^2,\label{eq:ic}
+\end{align}
+其中 $\Omega=(x_L,x_R)\times(y_L,y_R)$，$1<\alpha,\beta\le 2$，$\nu>0$，$\kappa>0$，$\eta,\zeta,\gamma$ 为实数，初值 $\varphi$ 在 $\Omega$ 外为零。Riesz 导数定义为
+\[
+\partial_x^{\alpha}u(x,y,t)=-\frac{1}{2\cos(\alpha\pi/2)\Gamma(2-\alpha)}\frac{\partial^2}{\partial x^2}\int_{-\infty}^{\infty}\abs{x-\xi}^{1-\alpha}u(\xi,y,t)\,\mathrm{d}\xi,\qquad 1<\alpha<2,
+\]
+$\alpha=2$ 时为 $\partial_x^2$；$\partial_y^{\beta}$ 类似定义。等价地，$\partial_x^\alpha=-(-\partial_{xx})^{\alpha/2}$。记
+\[
+c=\nu+\mathrm{i}\eta,\qquad d=\kappa+\mathrm{i}\zeta,\qquad N(u)=\gamma u-d\abs{u}^2u,
+\]
+则 \eqref{eq:cgl} 可写为 $\partial_t u=c(\partial_x^\alpha+\partial_y^\beta)u+N(u)+f$。
+
+\subsection{网格与范数}
+取 $\tau=T/K$，$t_k=k\tau$；$h_x=(x_R-x_L)/M_1$，$h_y=(y_R-y_L)/M_2$，$x_i=x_L+ih_x$，$y_j=y_L+jh_y$，$h=\max\{h_x,h_y\}$。记
+$\bar\omega=\{(i,j):0\le i\le M_1,\ 0\le j\le M_2\}$，$\omega=\{(i,j):1\le i\le M_1-1,\ 1\le j\le M_2-1\}$，$\partial\omega=\bar\omega\setminus\omega$。
+$\mathring{V}_h$ 表示 $\bar\omega$ 上在 $\partial\omega$ 处为零的复网格函数空间。对 $u,v\in\mathring{V}_h$ 定义
+\[
+(u,v)=h_xh_y\sum_{(i,j)\in\omega}u_{ij}\overline{v_{ij}},\qquad \norm{v}=\sqrt{(v,v)},\qquad \norm{v}_\infty=\max_{(i,j)\in\omega}\abs{v_{ij}},
+\]
+显然 $\norm{v}_\infty\le (h_xh_y)^{-1/2}\norm{v}$。
+
+对序列 $\{v^k\}$，BDF2-$\theta$ 算子（$0\le\theta\le\tfrac12$）为
+\begin{equation}\label{eq:bdf}
+\Dt v^{k+1}=\frac{1}{\tau}\Bigl(\frac{3-2\theta}{2}v^{k+1}-(2-2\theta)v^k+\frac{1-2\theta}{2}v^{k-1}\Bigr),\qquad k\ge 1,
+\end{equation}
+并记 $v^{k+1-\theta}=(1-\theta)v^{k+1}+\theta v^k$，$\tilde v^{k+1}=2v^k-v^{k-1}$。在 $t_{k+1-\theta}$ 处 Taylor 展开可知，对光滑的 $v$，
+\begin{equation}\label{eq:bdfcons}
+\Dt v(t_{k+1})=v'(t_{k+1-\theta})+O(\tau^2),\quad v(t_{k+1-\theta})=v^{k+1-\theta}+O(\tau^2),\quad v(t_{k+1})=\tilde v^{k+1}+O(\tau^2).
+\end{equation}
+
+\subsection{空间算子}
+分数阶中心差分 \cite{O2006,CD2012} 为
+\[
+\delta_x^{\alpha}v_{ij}=-h_x^{-\alpha}\sum_{m=0}^{M_1}g_{i-m}^{(\alpha)}v_{mj},\qquad
+g_k^{(\alpha)}=\frac{(-1)^k\Gamma(\alpha+1)}{\Gamma(\alpha/2-k+1)\Gamma(\alpha/2+k+1)},
+\]
+$\delta_y^\beta$ 类似定义。实际计算时用递推 $g_0^{(\alpha)}=\Gamma(\alpha+1)/\Gamma(\alpha/2+1)^2$，$g_{k+1}^{(\alpha)}=\bigl(1-\frac{\alpha+1}{\alpha/2+k+1}\bigr)g_k^{(\alpha)}$，以避免 Gamma 函数溢出。紧致算子为
+\[
+A_x^{\alpha}v_{ij}=\frac{\alpha}{24}v_{i-1,j}+\Bigl(1-\frac{\alpha}{12}\Bigr)v_{ij}+\frac{\alpha}{24}v_{i+1,j},\qquad
+A_y^{\beta}v_{ij}=\frac{\beta}{24}v_{i,j-1}+\Bigl(1-\frac{\beta}{12}\Bigr)v_{ij}+\frac{\beta}{24}v_{i,j+1},
+\]
+其中 $(i,j)\in\omega$。令
+\[
+\Ah=A_x^{\alpha}A_y^{\beta},\qquad \Lambda_h=A_y^{\beta}\delta_x^{\alpha}+A_x^{\alpha}\delta_y^{\beta},\qquad \Lh=-\Lambda_h .
+\]
+注意 $\Ah$ 在紧邻 $\partial\omega$ 的节点上要用到其作用对象在 $\partial\omega$ 上的值。
+
+\begin{lemma}[\cite{HSC2015,ZLPR2020}]\label{lem:cons}
+若 $v$ 的零延拓属于 $C^{4+\alpha}(\mathbb{R})$，则 $\delta_x^\alpha v(x_i)=A_x^\alpha\partial_x^\alpha v(x_i)+O(h_x^4)$；$y$ 方向类似。
+\end{lemma}
+
+\begin{lemma}\label{lem:ops}
+在 $\mathring V_h$ 上，$\Ah$ 与 $\Lh$ 自伴正定，且
+\[
+\tfrac49\norm{v}^2\le(\Ah v,v)\le\norm{v}^2,\qquad \norm{\Ah v}\le\norm{v}.
+\]
+\end{lemma}
+\begin{proof}
+写成矩阵形式，$A_x^\alpha$ 是对称三对角 Toeplitz 矩阵，特征值为 $1-\frac{\alpha}{12}+\frac{\alpha}{12}\cos\frac{m\pi}{M_1}\in(1-\frac{\alpha}{6},1)\subset[\frac23,1)$；而 $\Ah=A_y^\beta\otimes A_x^\alpha$，由此得到 $\Ah$ 的界。$-\delta_x^\alpha$ 是由 $h_x^{-\alpha}\abs{2\sin(\xi/2)}^\alpha\ge0$ 生成的对称 Toeplitz 矩阵，因而对称正定 \cite{CD2012}。于是 $\Lh=A_y^\beta\otimes(-\delta_x^\alpha)+(-\delta_y^\beta)\otimes A_x^\alpha$ 是对称正定矩阵 Kronecker 积之和，也对称正定。
+\end{proof}
+
+记 $\norm{v}_{\Ah}^2=(\Ah v,v)$。下面的能量恒等式是分析的核心。
+
+\begin{lemma}\label{lem:bdf}
+设 $0\le\theta\le 1$，$\mathcal{B}$ 自伴正定。对任意 $v^{k-1},v^k,v^{k+1}\in\mathring V_h$，
+\[
+\Re\bigl(\mathcal{B}\Dt v^{k+1},v^{k+1}\bigr)\ge\frac{1}{4\tau}\bigl(G^{k+1}-G^{k}\bigr),
+\]
+其中
+\[
+G^{k+1}=(1-\theta)\bigl(\norm{v^{k+1}}_{\mathcal{B}}^2+\norm{2v^{k+1}-v^k}_{\mathcal{B}}^2\bigr)+\theta\bigl(\norm{v^{k+1}}_{\mathcal{B}}^2+\norm{v^k}_{\mathcal{B}}^2\bigr)\ \ge\ \norm{v^{k+1}}_{\mathcal B}^2 .
+\]
+\end{lemma}
+\begin{proof}
+直接比较系数可得
+\[
+\tau\Dt v^{k+1}=(1-\theta)\Bigl(\tfrac32v^{k+1}-2v^k+\tfrac12v^{k-1}\Bigr)+\theta\,\frac{v^{k+1}-v^{k-1}}{2}.
+\]
+记 $a=v^{k+1}$，$b=v^k$，$e=v^{k-1}$，$\langle\cdot,\cdot\rangle=\Re(\mathcal{B}\,\cdot,\cdot)$。展开两边即可验证
+\begin{align*}
+2\langle 3a-4b+e,a\rangle&=\norm{a}_{\mathcal B}^2+\norm{2a-b}_{\mathcal B}^2-\norm{b}_{\mathcal B}^2-\norm{2b-e}_{\mathcal B}^2+\norm{a-2b+e}_{\mathcal B}^2,\\
+2\langle a-e,a\rangle&=\norm{a}_{\mathcal B}^2-\norm{e}_{\mathcal B}^2+\norm{a-e}_{\mathcal B}^2
+=\bigl(\norm{a}_{\mathcal B}^2+\norm{b}_{\mathcal B}^2\bigr)-\bigl(\norm{b}_{\mathcal B}^2+\norm{e}_{\mathcal B}^2\bigr)+\norm{a-e}_{\mathcal B}^2 .
+\end{align*}
+第一式乘 $(1-\theta)/4$，第二式乘 $\theta/4$，相加并略去非负的最后一项即得结论。
+\end{proof}
+
+\begin{lemma}\label{lem:lam}
+令 $\theta^*=\nu/(\nu+\abs{c})$，$0\le\theta\le\theta^*$。对任意 $w^1,\dots,w^{n+1}\in\mathring V_h$，$n\ge1$，
+\[
+\sum_{k=1}^{n}\Re\bigl(c\,(\Lh w^{k+1-\theta},w^{k+1})\bigr)\ge-\frac{\theta\abs{c}}{2}\norm{\Lh^{1/2}w^1}^2 .
+\]
+\end{lemma}
+\begin{proof}
+记 $a_k=\norm{\Lh^{1/2}w^k}$，$b_k=(\Lh^{1/2}w^k,\Lh^{1/2}w^{k+1})$，则 $\abs{b_k}\le a_ka_{k+1}$，且
+\[
+\Re\bigl(c(\Lh w^{k+1-\theta},w^{k+1})\bigr)=\nu(1-\theta)a_{k+1}^2+\theta\,\Re(c\,b_k)
+\ge\nu(1-\theta)a_{k+1}^2-\frac{\theta\abs c}{2}\bigl(a_k^2+a_{k+1}^2\bigr).
+\]
+对 $k$ 求和得 $\bigl(\nu(1-\theta)-\theta\abs c\bigr)\sum_{k=2}^{n}a_k^2+\bigl(\nu(1-\theta)-\tfrac12\theta\abs c\bigr)a_{n+1}^2-\tfrac12\theta\abs ca_1^2$。由于 $\nu(1-\theta)\ge\theta\abs c$，前两项非负。
+\end{proof}
+
+\begin{remark}
+当 $\eta=0$ 时 $\theta^*=\frac12$，引理退化为 \cite{CLLG2023} 中 $\sum_k(v^{k-\theta},v^k)$ 的正性。系数为复数时仅有该正性结论不够，因为 $\Im b_k$ 会通过 $\Im c$ 产生贡献。当 $\nu=\eta=1$ 时 $\theta^*=1/(1+\sqrt2)\approx0.41$。第~\ref{sec:num} 节的实验在 $\theta=0.5$ 时同样稳定，因此这一限制只是证明所需的充分条件。
+\end{remark}
+
+\begin{lemma}[离散 Gronwall 不等式]\label{lem:gron}
+若 $y_1\le B$，且对 $n\ge1$ 有 $y_{n+1}\le B+C\tau\sum_{k=1}^{n}y_k$，其中 $B,C\ge0$，$y_k\ge0$，则 $y_{n}\le B\exp(C(n-1)\tau)$。
+\end{lemma}
+
+\section{紧致 BDF2-\texorpdfstring{$\theta$}{theta} 格式}\label{sec:scheme}
+
+对 $(i,j)\in\bar\omega$ 记 $U_{ij}^k=u(x_i,y_j,t_k)$，$F_{ij}^k=f(x_i,y_j,t_k)$。在 $(x_i,y_j,t_{k+1-\theta})$ 处对 \eqref{eq:cgl} 作用 $\Ah$。由引理~\ref{lem:cons}，
+\[
+\Ah\,\partial_x^\alpha u=A_y^\beta\delta_x^\alpha u+O(h_x^4),\qquad \Ah\,\partial_y^\beta u=A_x^\alpha\delta_y^\beta u+O(h_y^4),
+\]
+再由 \eqref{eq:bdfcons}，对 $1\le k\le K-1$，$(i,j)\in\omega$，
+\begin{equation}\label{eq:trunc}
+\Ah\Dt U_{ij}^{k+1}-c\Lambda_hU_{ij}^{k+1-\theta}=\Ah\bigl[(1-\theta)N(\tilde U^{k+1})+\theta N(U^k)\bigr]_{ij}+\bigl[(1-\theta)\Ah F^{k+1}+\theta\Ah F^k\bigr]_{ij}+r_{ij}^{k+1-\theta},
+\end{equation}
+其中 $\abs{r_{ij}^{k+1-\theta}}\le C_r(\tau^2+h^4)$。第一步采用线性化向后 Euler 格式：
+\begin{equation}\label{eq:trunc1}
+\Ah\frac{U^1_{ij}-U^0_{ij}}{\tau}-c\Lambda_hU^1_{ij}=\Ah N(U^0)_{ij}+\Ah F^1_{ij}+r^1_{ij},\qquad \abs{r^1_{ij}}\le C_r(\tau+h^4).
+\end{equation}
+略去截断误差，得到线性化紧致 BDF2-$\theta$ 格式：求 $u^k\in\mathring V_h$ 使得
+\begin{align}
+&\Ah\frac{u^1-u^0}{\tau}-c\Lambda_hu^1=\Ah N(u^0)+\Ah F^1, \label{eq:s1}\\
+&\Ah\Dt u^{k+1}-c\Lambda_hu^{k+1-\theta}=\Ah\bigl[(1-\theta)N(\tilde u^{k+1})+\theta N(u^k)\bigr]\notag\\
+&\hspace{9.5em}+(1-\theta)\Ah F^{k+1}+\theta\Ah F^k,\qquad 1\le k\le K-1,\label{eq:s2}\\
+&u^0_{ij}=\varphi(x_i,y_j),\ (i,j)\in\bar\omega.\label{eq:s3}
+\end{align}
+每一步只需求解一个系数矩阵与 $k$ 无关的线性方程组。
+
+\begin{remark}[源项的边界值]\label{rem:boundary}
+$u$ 在 $\partial\Omega$ 上为零，但其分数阶导数不为零，因此 $f=\partial_tu-c(\partial_x^\alpha+\partial_y^\beta)u+\cdots$ 一般在 $\partial\Omega$ 上不为零。引理~\ref{lem:cons} 在第一个内点处要用到 $x_0$ 处的 $\partial_x^\alpha u$，所以 \eqref{eq:s1}--\eqref{eq:s2} 中的 $\Ah F$ 必须使用 $F$ 在 $\partial\omega$ 上的值。若把这些值置零，紧邻边界节点处的截断误差为 $O(1)$，实测空间阶会降到 2 以下（表~\ref{tab:space}）。
+\end{remark}
+
+\begin{theorem}[可解性]
+对任意 $\tau>0$，格式 \eqref{eq:s1} 与 \eqref{eq:s2} 唯一可解。
+\end{theorem}
+\begin{proof}
+系数矩阵为 $\Ah+\tau c\Lh$ 和 $\Ah+\frac{2\tau(1-\theta)}{3-2\theta}c\Lh$。对 $v\ne0$ 和 $s\ge0$，由引理~\ref{lem:ops}，$\Re((\Ah+sc\Lh)v,v)=(\Ah v,v)+s\nu(\Lh v,v)\ge\frac49\norm v^2>0$。
+\end{proof}
+
+\section{收敛性与稳定性}\label{sec:analysis}
+
+记 $C_u=\max_{\bar\Omega\times[0,T]}\abs{u}$，$K_u=3(C_u+1)$，
+\[
+L_N=\abs\gamma+3\abs d K_u^2 .
+\]
+由 $\abs{\abs a^2a-\abs b^2b}\le(\abs a^2+\abs a\abs b+\abs b^2)\abs{a-b}$，当 $\abs a,\abs b\le K_u$ 时 $\abs{N(a)-N(b)}\le L_N\abs{a-b}$。
+
+\begin{theorem}[收敛性]\label{thm:conv}
+设 $u$ 足够光滑使 \eqref{eq:trunc}--\eqref{eq:trunc1} 成立，$0\le\theta\le\theta^*$，$e^k=U^k-u^k$。令
+\[
+C^*=C_r\Bigl(\tfrac92\abs{\Omega}(31+2T)\Bigr)^{1/2}\exp\Bigl(\tfrac92(6L_N+1)T\Bigr).
+\]
+若 $\tau\le1$，$(12L_N+2)\tau\le\frac29$，且 $C^*(\tau^2+h^4)\le(h_xh_y)^{1/2}$，则
+\[
+\norm{e^k}\le C^*(\tau^2+h^4),\qquad 0\le k\le K.
+\]
+\end{theorem}
+\begin{proof}
+\emph{第一步。}\eqref{eq:trunc1} 减去 \eqref{eq:s1}，由 $e^0=0$ 得 $\Ah e^1/\tau+c\Lh e^1=r^1$。与 $e^1$ 作内积并取实部，
+\[
+\frac1\tau\norm{e^1}_{\Ah}^2+\nu\norm{\Lh^{1/2}e^1}^2\le\norm{r^1}\norm{e^1}.
+\]
+由引理~\ref{lem:ops}，$\norm{e^1}\le\frac94\tau\norm{r^1}$，$\nu\norm{\Lh^{1/2}e^1}^2\le\frac94\tau\norm{r^1}^2$。又 $\norm{r^1}\le\abs\Omega^{1/2}C_r(\tau+h^4)$，$\tau(\tau+h^4)\le\tau^2+h^4$，故 $\norm{e^1}\le\frac94\abs\Omega^{1/2}C_r(\tau^2+h^4)\le C^*(\tau^2+h^4)$。
+
+\emph{归纳。}设对 $0\le k\le n$（$1\le n\le K-1$）有 $\norm{e^k}\le C^*(\tau^2+h^4)$。于是 $\norm{e^k}_\infty\le(h_xh_y)^{-1/2}\norm{e^k}\le1$，从而对 $k\le n$ 有 $\norm{u^k}_\infty\le C_u+1$，$\norm{\tilde u^{k+1}}_\infty\le 3(C_u+1)$，$\norm{\tilde U^{k+1}}_\infty\le 3C_u$。\eqref{eq:trunc} 减去 \eqref{eq:s2} 得
+\[
+\Ah\Dt e^{k+1}+c\Lh e^{k+1-\theta}=\Ah q^k+r^{k+1-\theta},\]
+\[
+q^k=(1-\theta)\bigl[N(\tilde U^{k+1})-N(\tilde u^{k+1})\bigr]+\theta\bigl[N(U^k)-N(u^k)\bigr],
+\]
+且 $\norm{q^k}\le L_N\bigl(2\norm{e^k}+\norm{e^{k-1}}\bigr)$。与 $e^{k+1}$ 作内积、取实部、乘以 $4\tau$ 并对 $k=1,\dots,n$ 求和。由引理~\ref{lem:bdf}（取 $\mathcal B=\Ah$）、引理~\ref{lem:lam} 和引理~\ref{lem:ops}，
+\[
+\tfrac49\norm{e^{n+1}}^2-G^1-2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2\le4\tau\sum_{k=1}^n\Bigl[L_N\bigl(2\norm{e^k}+\norm{e^{k-1}}\bigr)+\norm{r^{k+1-\theta}}\Bigr]\norm{e^{k+1}} .
+\]
+由 Young 不等式和 $e^0=0$，右端不超过 $(12L_N+2)\tau\sum_{k=1}^{n+1}\norm{e^k}^2+2\tau\sum_{k=1}^n\norm{r^{k+1-\theta}}^2$。由 $(12L_N+2)\tau\le\frac29$，
+\[
+\norm{e^{n+1}}^2\le\tfrac92B+\tfrac92(12L_N+2)\tau\sum_{k=1}^{n}\norm{e^k}^2,\qquad
+B=G^1+2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2+2\tau\sum_{k=1}^n\norm{r^{k+1-\theta}}^2 .
+\]
+由第一步的估计和 $\theta\abs c\le\nu$，$G^1\le5\norm{e^1}^2\le\frac{405}{16}\tau^2\norm{r^1}^2$，$2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2\le\frac92\tau^2\norm{r^1}^2$，所以 $B\le\abs\Omega C_r^2(31+2T)(\tau^2+h^4)^2$。又 $\norm{e^1}^2\le\frac94G^1\le\frac92B$。由引理~\ref{lem:gron} 得 $\norm{e^{n+1}}\le C^*(\tau^2+h^4)$，归纳完成。
+\end{proof}
+
+设 $v^k$ 满足 \eqref{eq:s1}--\eqref{eq:s3}，但初值受到扰动：$v^0=u^0+\phi^0$。记 $\chi^k=v^k-u^k$。
+
+\begin{theorem}[稳定性]\label{thm:stab}
+设 $0\le\theta\le\theta^*$，定理~\ref{thm:conv} 的条件成立，但 $L_N$ 换为 $L_N'=\abs\gamma+3\abs d(3C_u+6)^2$。则存在与 $h$、$\tau$、$\phi^0$ 无关的常数 $\tau_0>0$ 和 $C_s$，使得当 $\tau\le\tau_0$ 且 $C_s\norm{\phi^0}\le(h_xh_y)^{1/2}$ 时，
+\[
+\norm{\chi^k}\le C_s\norm{\phi^0},\qquad 0\le k\le K.
+\]
+特别地，若 $\norm{\phi^0}\le Ch^{1+\sigma}$（$\sigma>0$），则 $h$ 充分小时关于 $\phi^0$ 的条件成立。
+\end{theorem}
+\begin{proof}
+论证与定理~\ref{thm:conv} 相同，只需取 $r\equiv0$。不同之处有两点：$\chi^0\neq0$，以及第一步的非线性项 $q^0=N(v^0)-N(u^0)\neq0$。第一步给出
+\[
+\frac1{2\tau}\bigl(\norm{\chi^1}_{\Ah}^2-\norm{\chi^0}_{\Ah}^2\bigr)+\nu\norm{\Lh^{1/2}\chi^1}^2\le L_N'\norm{\chi^0}\norm{\chi^1},
+\]
+因此当 $\tau L_N'\le\frac19$ 时 $\norm{\chi^1}\le3\norm{\chi^0}$，且 $\tau\norm{\Lh^{1/2}\chi^1}^2\le C\norm{\chi^0}^2$。在求和后的不等式中，$G^1\le9(\norm{\chi^1}^2+\norm{\chi^0}^2)$；由归纳假设 $\norm{\chi^k}_\infty\le1$，于是 $\norm{v^k}_\infty\le C_u+2$，$q^k$ 满足以 $L_N'$ 为常数的同样估计。最后由引理~\ref{lem:gron} 得到结论。
+\end{proof}
+
+\section{多步紧致 ADI 方法与快速解法}\label{sec:adi}
+
+\subsection{ADI 分裂}
+记 $w_0=\frac{3-2\theta}{2}$，$\psi=\Dt u^{k+1}$，则 $u^{k+1}=\frac{\tau}{w_0}\psi+\hat u^k$，其中 $\hat u^k=\frac{4(1-\theta)u^k-(1-2\theta)u^{k-1}}{3-2\theta}$。代入 \eqref{eq:s2} 得
+\begin{equation}\label{eq:psi}
+\bigl(\Ah-\mu\Lambda_h\bigr)\psi=R^k,\qquad \mu=\frac{2\tau(1-\theta)}{3-2\theta}\,c,
+\end{equation}
+\[
+\begin{aligned}R^k={}&c\theta\Lambda_hu^k+c(1-\theta)\Lambda_h\hat u^k\\&+\Ah\bigl[(1-\theta)N(\tilde u^{k+1})+\theta N(u^k)\bigr]+(1-\theta)\Ah F^{k+1}+\theta\Ah F^k .\end{aligned}
+\]
+由于 $(A_x^\alpha-\mu\delta_x^\alpha)(A_y^\beta-\mu\delta_y^\beta)=\Ah-\mu\Lambda_h+\mu^2\delta_x^\alpha\delta_y^\beta$，多步紧致 ADI 方法将 \eqref{eq:psi} 替换为
+\begin{equation}\label{eq:adi}
+(A_x^\alpha-\mu\delta_x^\alpha)\psi^*=R^k,\qquad(A_y^\beta-\mu\delta_y^\beta)\psi=\psi^*,\qquad u^{k+1}=\frac{\tau}{w_0}\psi+\hat u^k .
+\end{equation}
+也就是说，ADI 格式相当于在 \eqref{eq:s2} 左端多加了一项 $\mu^2\delta_x^\alpha\delta_y^\beta\Dt u^{k+1}$。对光滑的精确解，$\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}$ 有界（它逼近 $\partial_x^\alpha\partial_y^\beta\partial_tu$），所以该项为 $O(\tau^2)$，ADI 格式的相容阶仍为 $O(\tau^2+h^4)$。由于 $\Re\mu\ge0$ 且 $-\delta_x^\alpha$ 正定，$\Re\bigl((A_x^\alpha-\mu\delta_x^\alpha)v,v\bigr)\ge\frac23\norm v^2$，所以每个因子都非奇异。复系数 $\mu$ 下分裂格式的完整稳定性证明本文没有给出；下面的数值结果表明 ADI 解以预期的阶收敛。
+
+\subsection{Gohberg--Semencul 直接解法}
+用矩阵 $U\in\mathbb{C}^{(M_1-1)\times(M_2-1)}$ 存放 $u_{ij}$，则 \eqref{eq:adi} 即 $T_x\Psi T_y=R$，其中 $T_x=A_x-\mu B_x$，$T_y=A_y-\mu B_y$，$B_x$ 为 $\delta_x^\alpha$ 对应的对称 Toeplitz 矩阵。$T_x$ 和 $T_y$ 都是稠密的复对称（非 Hermite）Toeplitz 矩阵，且与 $k$ 无关。
+
+\emph{矩阵乘向量。}$m$ 阶 Toeplitz 矩阵可嵌入 $2(m+1)$ 阶循环矩阵；当 $m=2^p-1$ 时这正好是 2 的幂。于是用 FFT 做一次乘法的计算量为 $O(m\log m)$，把 $\Lambda_h$ 和 $\Ah$ 作用到一个网格函数上的计算量为 $O(M^2\log M)$，其中 $M=\max(M_1,M_2)$。
+
+\emph{求解。}设 $T$ 为 $m$ 阶非奇异对称 Toeplitz 矩阵，令 $x=T^{-1}e_1$，$w=ZJx$，其中 $J$ 为反序矩阵，$Z$ 为下移矩阵；$L(v)$ 表示首列为 $v$ 的下三角 Toeplitz 矩阵。Gohberg--Semencul 公式 \cite{GS1972} 给出
+\begin{equation}\label{eq:gs}
+T^{-1}=\frac{1}{x_1}\Bigl(L(x)L(x)^{\top}-L(w)L(w)^{\top}\Bigr).
+\end{equation}
+向量 $x$ 只需用 Levinson 递推 \cite{L1947} 计算一次，计算量为 $O(m^2)$。该递推要求 $T_x$ 的各阶顺序主子矩阵非奇异；它们都具有 $A-\mu B$ 的形式且 $\Re\bigl((A-\mu B)v,v\bigr)>0$，所以这一条件成立。此后每次求解由四次三角 Toeplitz 矩阵乘法组成；预存 $x$ 和 $w$ 的变换后，相当于 6 次长度为 $2(m+1)$ 的 FFT。因此 \eqref{eq:adi} 每个时间步的计算量为 $O(M^2\log M)$，与矩阵乘向量同阶，无需迭代，存储量仅为 $O(M)$。该公式是精确的；在我们的测试中，所得 ADI 解与 LU 分解得到的解相差在 $5\times10^{-12}$ 以内。
+
+作为对比，我们还对复对称方程组实现了带 $\tau$ 矩阵（DST-I）预条件子的 COCG（conjugate orthogonal conjugate gradient）方法，Toeplitz 方程组的预条件迭代可参见 \cite{CN1996}。它的迭代次数稳定在 5--7 次，与 $M$ 无关，但在我们的实现中比 \eqref{eq:gs} 慢。
+
+\section{数值实验}\label{sec:num}
+
+所有计算均在 Intel Xeon Gold 6530 处理器上用 Python 3（NumPy、SciPy）完成，代码见文末“数据可用性”。除非另作说明，均使用 ADI 方法 \eqref{eq:adi} 配合 Gohberg--Semencul 解法，误差记为 $E=\max_{0\le k\le K}\norm{U^k-u^k}$。
+
+\subsection{算例 1：构造解}
+取 $\Omega=(-1,1)^2$，$T=1$，$\nu=\eta=\kappa=1$，$\zeta=2$，$\gamma=3$，
+\[
+u(x,y,t)=(1-x^2)^{p}(1-y^2)^{q}e^{\mathrm{i}t}.
+\]
+源项 $f$ 利用 $(1-x^2)_+^p$ 分数阶 Laplace 的闭式解 \cite{D2012} 精确计算：
+\[
+\partial_x^\alpha(1-x^2)_+^p=-\frac{2^\alpha\,\Gamma(\frac{\alpha+1}{2})\,\Gamma(p+1)}{\Gamma(\frac12)\,\Gamma(p+1-\frac\alpha2)}\;{}_2F_1\Bigl(\frac{\alpha+1}{2},\frac\alpha2-p;\frac12;x^2\Bigr),\qquad\abs x\le1 .
+\]
+我们取 $p=q=4$（以往工作中的测试函数），以及更光滑且 $x$、$y$ 方向不对称的 $p=8$、$q=9$。
+
+\paragraph{空间收敛阶。}
+时间步长取得足够小（$\tau=1/4000$，$h=1/64$ 时取 $\tau=1/16000$），使时间误差可以忽略。表~\ref{tab:space} 和图~\ref{fig:space} 表明，各组 $(\alpha,\beta)$ 均为四阶收敛。$p=q=4$ 时 $u$ 的零延拓在 $\partial\Omega$ 处只有 $C^3$ 光滑，但在这些网格上整体误差仍以四阶下降。表~\ref{tab:space} 最后一列把 $F$ 的边界值置零后重新计算（注~\ref{rem:boundary}），收敛阶降到 $1.4$--$1.7$。
+
+\begin{table}[ht]\centering\small
+\caption{算例 1，空间收敛（$\tau\le1/4000$，$\theta=0$）：误差 $E$ 与实测阶。}\label{tab:space}
+\setlength{\tabcolsep}{3pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{c cc cc cc cc cc}
+\toprule
+& \multicolumn{2}{c}{$p,q=8,9$, $(1.2,1.8)$} & \multicolumn{2}{c}{$p,q=8,9$, $(1.5,1.5)$} & \multicolumn{2}{c}{$p,q=8,9$, $(1.8,1.2)$} & \multicolumn{2}{c}{$p=q=4$, $(1.5,1.5)$} & \multicolumn{2}{c}{$p=q=4$, $F|_{\partial\omega}:=0$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+$h$ & $E$ & 阶 & $E$ & 阶 & $E$ & 阶 & $E$ & 阶 & $E$ & 阶\\
+\midrule
+1/4  & 6.95e-3 & --   & 6.48e-3 & --   & 6.08e-3 & --   & --      & --   & --      & --\\
+1/8  & 4.01e-4 & 4.11 & 3.91e-4 & 4.05 & 3.66e-4 & 4.05 & 3.31e-4 & --   & 1.05e-3 & --\\
+1/16 & 2.45e-5 & 4.03 & 2.41e-5 & 4.02 & 2.25e-5 & 4.03 & 1.91e-5 & 4.11 & 3.92e-4 & 1.42\\
+1/32 & 1.54e-6 & 4.00 & 1.51e-6 & 3.99 & 1.41e-6 & 3.99 & 1.11e-6 & 4.10 & 1.22e-4 & 1.68\\
+1/64 & 9.59e-8 & 4.00 & 9.44e-8 & 4.00 & 8.82e-8 & 4.00 & 6.41e-8 & 4.12 & 3.67e-5 & 1.73\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.48\textwidth]{figs/space_order.png}\hfill
+\includegraphics[width=0.48\textwidth]{figs/time_order.png}
+\caption{算例 1。左：空间收敛；右：时间收敛（$h=1/64$）。}\label{fig:space}
+\end{figure}
+
+\paragraph{时间收敛阶。}
+固定 $h=1/64$ 时，相对精确解的误差中含有一个固定的空间误差部分，所以实测阶只能缓慢趋近于 2。因此我们同时给出 $\norm{u_\tau^K-u_{\tau/2}^{2K}}$，其中空间误差相互抵消。表~\ref{tab:time} 验证了二阶收敛。
+
+\begin{table}[ht]\centering\small
+\caption{算例 1，时间收敛（$h=1/64$，$\theta=0$，$(\alpha,\beta)=(1.5,1.5)$）。}\label{tab:time}
+\begin{tabular}{c cc cc cc}
+\toprule
+& \multicolumn{4}{c}{$p,q=8,9$} & \multicolumn{2}{c}{$p=q=4$}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+$\tau$ & $E$ & 阶 & $\norm{u_\tau^K-u_{\tau/2}^{2K}}$ & 阶 & $\norm{u_\tau^K-u_{\tau/2}^{2K}}$ & 阶\\
+\midrule
+1/10  & 1.01e-2 & --   & 4.51e-3 & --   & 5.98e-3 & --\\
+1/20  & 2.89e-3 & 1.80 & 1.25e-3 & 1.86 & 1.88e-3 & 1.67\\
+1/40  & 8.02e-4 & 1.85 & 3.27e-4 & 1.93 & 4.94e-4 & 1.93\\
+1/80  & 2.19e-4 & 1.87 & 8.35e-5 & 1.97 & 1.26e-4 & 1.97\\
+1/160 & 5.96e-5 & 1.88 & 2.11e-5 & 1.99 & 3.17e-5 & 1.99\\
+1/320 & 1.60e-5 & 1.90 & 5.29e-6 & 1.99 & --      & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{$\theta$ 的影响。}
+表~\ref{tab:theta} 给出不同 $\theta$ 下 $t=T$ 处的误差（$h=1/64$，$p,q=8,9$，$\alpha=\beta=1.5$）。各个 $\theta$ 下都是二阶收敛，误差常数随 $\theta$ 单调减小：$\tau=1/160$ 时，$\theta=0.5$ 的误差比 BDF2 小 $36\%$。此时 $\theta^*\approx0.41$，$\theta=0.5$ 超出了定理~\ref{thm:conv} 覆盖的范围，但计算仍然稳定。
+
+\begin{table}[ht]\centering\small
+\caption{算例 1，不同 $\theta$ 下的误差 $\norm{U^K-u^K}$。}\label{tab:theta}
+\begin{tabular}{c ccccc}
+\toprule
+$\tau$ & $\theta=0$ & $\theta=0.1$ & $\theta=0.25$ & $\theta=0.4$ & $\theta=0.5$\\
+\midrule
+1/20  & 1.68e-3 & 1.58e-3 & 1.42e-3 & 1.23e-3 & 1.10e-3\\
+1/40  & 4.39e-4 & 4.11e-4 & 3.66e-4 & 3.17e-4 & 2.82e-4\\
+1/80  & 1.12e-4 & 1.04e-4 & 9.29e-5 & 8.03e-5 & 7.14e-5\\
+1/160 & 2.81e-5 & 2.63e-5 & 2.34e-5 & 2.02e-5 & 1.80e-5\\
+阶（最后一行） & 1.99 & 1.99 & 1.99 & 1.99 & 1.99\\
+相对 $\theta=0$ & -- & $-6\%$ & $-17\%$ & $-28\%$ & $-36\%$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{计算效率}
+表~\ref{tab:cpu} 在单核条件下比较每个时间步的耗时：（i）不分裂格式 \eqref{eq:s2}，用 ADI 预条件 GMRES 求解；（ii）ADI 格式，稠密 LU 分解加稠密矩阵乘法（每步 $O(M^3)$）；（iii）ADI 格式，FFT 乘法加 $\tau$ 预条件 COCG；（iv）ADI 格式，FFT 乘法加 Gohberg--Semencul 解法。$M$ 为每个方向的未知量个数。三种 ADI 解法给出的解相差在 $5\times10^{-12}$ 以内。$M=255$ 时不分裂格式已比（iv）慢约 125 倍。Gohberg--Semencul 解法在所有 $M$ 下都快于稠密 LU，$M=4095$ 时快 2.5 倍；$M$ 每翻一倍，它的耗时增长约 3--4 倍，而 LU 增长约 7--8 倍。$M=2047$ 时加速比较小，这一现象在本机上重复测量时都出现，原因尚未深入分析。使用 16 线程时，多线程 BLAS 使稠密 LU 在测试规模内与快速解法相当（$M=4095$ 时每步 12.8\,s 对 13.3\,s）。即便如此，快速解法每个算子仍只需 $O(M)$ 存储，而 $M=4095$ 时 $T_x$、$T_y$ 的稠密 LU 因子各需 268\,MB。
+
+\begin{table}[ht]\centering\small
+\caption{每个时间步的耗时（秒；单线程，$\alpha=\beta=1.5$，共 10 步，含预处理）。}\label{tab:cpu}
+\begin{tabular}{r cccc c}
+\toprule
+$M$ & 不分裂 + GMRES & ADI + LU & ADI + COCG & ADI + GS & LU / GS\\
+\midrule
+255  & 3.27 & 0.034 & 0.078 & 0.026 & 1.3\\
+511  & --   & 0.226 & 0.456 & 0.138 & 1.6\\
+1023 & --   & 1.75  & 2.42  & 0.842 & 2.1\\
+2047 & --   & 14.6  & 39.0  & 13.4  & 1.1\\
+4095 & --   & 103   & --    & 40.4  & 2.5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{算例 2：Benjamin--Feir 不稳定斑图}
+在 $\Omega=(-50,50)^2$ 上求解 \eqref{eq:cgl}，取 $f=0$，$\nu=1$，$\eta=2$，$\kappa=1$，$\zeta=-1.2$，$\gamma=1$，$\alpha=\beta$；每个方向 256 个区间，$\tau=0.05$，$T=60$。初值为小的随机扰动，各 $\alpha$ 取相同初值。$\alpha=2$ 时这组参数满足 $1+\eta\zeta/(\nu\kappa)<0$，即均匀振荡是 Benjamin--Feir 不稳定的 \cite{AK2002}。图~\ref{fig:pattern} 给出 $t=20,40,60$ 时的 $\abs u$。$\alpha$ 越小，胞状结构越大、缺陷越少；$\alpha\to2$ 时，动力学趋向经典方程细尺度的时空混沌。每次 1200 步的计算约耗时 140\,s。
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.8\textwidth]{figs/pattern.png}
+\caption{算例 2：$\alpha=\beta\in\{1.2,1.5,1.8,2.0\}$（各行）在 $t=20,40,60$（各列）时的 $\abs u$。}\label{fig:pattern}
+\end{figure}
+
+\section{结论}\label{sec:concl}
+本文提出并分析了二维空间分数阶复 Ginzburg--Landau 方程的线性化四阶紧致 BDF2-$\theta$ 格式。借助 BDF2-$\theta$ 的能量恒等式和复扩散系数的估计，我们在 $0\le\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$ 时证明了稳定性和 $O(\tau^2+h^4)$ 阶收敛。多步紧致 ADI 分裂配合 Gohberg--Semencul 直接解法，每步计算量为 $O(M^2\log M)$，每个算子存储量为 $O(M)$。数值实验验证了理论收敛阶，表明 $\theta>0$ 能减小时间误差常数，并展示了分数阶对 Benjamin--Feir 斑图的影响。
+
+仍有两个问题有待解决：复系数 $\mu$ 下 ADI 分裂格式的稳定性证明，以及能否去掉对 $\theta$ 的限制。自然的推广包括变时间步长，以及保持离散能量守恒或耗散的空间离散。
+
+\section*{数据可用性}
+复现本文结果所需的代码和数据见 \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}。
+
+\begin{thebibliography}{99}\small
+\bibitem{ZLPR2020} Q.F. Zhang, X.M. Lin, K.J. Pan, Y.Z. Ren, Linearized ADI schemes for two-dimensional space-fractional nonlinear Ginzburg--Landau equation, Comput. Math. Appl. 80 (2020) 1201--1220.
+\bibitem{CLLG2023} L. Chai, Y. Liu, H. Li, W. Gao, Fast TT-M fourth-order compact difference schemes for a two-dimensional space fractional Gray--Scott model, Comput. Math. Appl. 141 (2023) 191--206.
+\bibitem{GL1950} V.L. Ginzburg, L.D. Landau, On the theory of superconductivity, Zh. Eksp. Teor. Fiz. 20 (1950) 1064--1082.
+\bibitem{AK2002} I.S. Aranson, L. Kramer, The world of the complex Ginzburg--Landau equation, Rev. Modern Phys. 74 (2002) 99--143.
+\bibitem{TZ2005} V.E. Tarasov, G.M. Zaslavsky, Fractional Ginzburg--Landau equation for fractal media, Physica A 354 (2005) 249--261.
+\bibitem{TZ2006} V.E. Tarasov, G.M. Zaslavsky, Fractional dynamics of coupled oscillators with long-range interaction, Chaos 16 (2006) 023110.
+\bibitem{PG2013} X.K. Pu, B.L. Guo, Well-posedness and dynamics for the fractional Ginzburg--Landau equation, Appl. Anal. 92 (2013) 318--334.
+\bibitem{GH2013} B.L. Guo, Z.H. Huo, Well-posedness for the nonlinear fractional Schr\"odinger equation and inviscid limit behavior of solution for the fractional Ginzburg--Landau equation, Fract. Calc. Appl. Anal. 16 (2013) 226--242.
+\bibitem{LL2013} H. Lu, S.J. L\"u, Asymptotic dynamics of 2D fractional complex Ginzburg--Landau equation, Int. J. Bifurcation Chaos 23 (2013) 1350202.
+\bibitem{LBLZ2015} H. Lu, P.W. Bates, S.J. L\"u, M.J. Zhang, Dynamics of the 3-D fractional complex Ginzburg--Landau equation, J. Differential Equations 259 (2015) 5276--5301.
+\bibitem{WH2016} P.D. Wang, C.M. Huang, An implicit midpoint difference scheme for the fractional Ginzburg--Landau equation, J. Comput. Phys. 312 (2016) 31--49.
+\bibitem{LHW2017} M. Li, C.M. Huang, N. Wang, Galerkin finite element method for the nonlinear fractional Ginzburg--Landau equation, Appl. Numer. Math. 118 (2017) 131--149.
+\bibitem{PJH2020} K.J. Pan, X.Y. Jin, D.D. He, Pointwise error estimates of a linearized difference scheme for strongly coupled fractional Ginzburg--Landau equations, Math. Methods Appl. Sci. 43 (2020) 512--535.
+\bibitem{M2018} A. Mohebbi, Fast and high-order numerical algorithms for the solution of multidimensional nonlinear fractional Ginzburg--Landau equation, Eur. Phys. J. Plus 133 (2018) 67.
+\bibitem{ZSH2014} X. Zhao, Z.Z. Sun, Z.P. Hao, A fourth-order compact ADI scheme for two-dimensional nonlinear space fractional Schr\"odinger equation, SIAM J. Sci. Comput. 36 (2014) A2865--A2886.
+\bibitem{WH2016b} P.D. Wang, C.M. Huang, Split-step alternating direction implicit difference scheme for the fractional Schr\"odinger equation in two dimensions, Comput. Math. Appl. 71 (2016) 1114--1128.
+\bibitem{HSC2015} Z.P. Hao, Z.Z. Sun, W.R. Cao, A fourth-order approximation of fractional derivatives with its applications, J. Comput. Phys. 281 (2015) 787--805.
+\bibitem{O2006} M.D. Ortigueira, Riesz potential operators and inverses via fractional centred derivatives, Int. J. Math. Math. Sci. 2006 (2006) 48391.
+\bibitem{CD2012} C. \c{C}elik, M. Duman, Crank--Nicolson method for the fractional diffusion equation with the Riesz fractional derivative, J. Comput. Phys. 231 (2012) 1743--1750.
+\bibitem{GS1972} I.C. Gohberg, A.A. Semencul, On the inversion of finite Toeplitz matrices and their continuous analogs, Mat. Issled. 7 (1972) 201--223.
+\bibitem{L1947} N. Levinson, The Wiener RMS (root mean square) error criterion in filter design and prediction, J. Math. Phys. 25 (1947) 261--278.
+\bibitem{CN1996} R.H. Chan, M.K. Ng, Conjugate gradient methods for Toeplitz systems, SIAM Rev. 38 (1996) 427--482.
+\bibitem{D2012} B. Dyda, Fractional calculus for power functions and eigenvalues of the fractional Laplacian, Fract. Calc. Appl. Anal. 15 (2012) 536--555.
+\end{thebibliography}
+
+\end{document}

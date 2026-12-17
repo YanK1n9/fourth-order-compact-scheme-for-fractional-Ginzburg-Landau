@@ -1,0 +1,437 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx,booktabs,multirow,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{xurl}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Ah}{\mathcal{A}_h}
+\newcommand{\Lh}{\mathcal{L}_h}
+\renewcommand{\Re}{\operatorname{Re}}
+\renewcommand{\Im}{\operatorname{Im}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\Dt}{\mathcal{D}_\tau}
+
+\title{A linearized fourth-order compact BDF2-$\theta$ ADI scheme with a fast Toeplitz direct solver for the two-dimensional space-fractional complex Ginzburg--Landau equation}
+\author{Guoyan Wang \quad Yang Liu\\[2pt]
+\small School of Mathematical Sciences, Inner Mongolia University, Hohhot, China}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study a linearized finite difference method for the two-dimensional complex Ginzburg--Landau equation with Riesz space-fractional derivatives of orders $1<\alpha,\beta\le 2$. Time is discretized by the two-step BDF2-$\theta$ family, which contains the standard BDF2 method ($\theta=0$); the cubic term is linearized by extrapolation and space is discretized by fractional centered differences combined with a fourth-order compact operator. We prove unique solvability, unconditional-type stability with respect to the initial data and convergence of order $O(\tau^2+h^4)$ in the discrete $L^2$ norm. The analysis is based on a new energy identity for the BDF2-$\theta$ operator, and it treats the complex diffusion coefficient $\nu+\mathrm{i}\eta$ explicitly, which leads to the sufficient condition $\theta\le \nu/(\nu+\abs{\nu+\mathrm{i}\eta})$. For an efficient implementation we use a multistep compact ADI factorization. Each one-dimensional system is a dense complex symmetric Toeplitz system, which we solve directly with the Gohberg--Semencul formula: after a single Levinson recursion, a solve costs six FFTs, so one time step costs $O(M^2\log M)$ operations and the operators need $O(M)$ memory. Numerical experiments measure the spatial and temporal orders separately and confirm $4$ and $2$. Larger $\theta$ reduces the time error constant by up to $36\%$. On a single core the fast solver is up to $2.5$ times faster than dense LU factorization for $M=4095$ unknowns per direction. A Benjamin--Feir unstable example shows how the fractional order changes the cellular patterns. We also point out that the compact operator must be applied to the source term including its boundary values: dropping them reduces the observed spatial order to below two.
+
+\medskip\noindent\textbf{Keywords:} space-fractional Ginzburg--Landau equation; BDF2-$\theta$ method; compact finite difference; ADI method; Gohberg--Semencul formula; convergence
+
+\medskip\noindent\textbf{MSC (2020):} 65M06, 65M12, 65F05, 35R11
+\end{abstract}
+
+\section{Introduction}
+
+The complex Ginzburg--Landau (CGL) equation is a generic amplitude equation for systems near a Hopf bifurcation and describes phenomena ranging from superconductivity and superfluidity to nonlinear optics and chemical turbulence \cite{GL1950,AK2002}. Replacing the Laplacian by a fractional Laplacian accounts for long-range (L\'evy-type) interactions; such fractional CGL equations were derived for fractal media and for coupled oscillators with long-range interaction by Tarasov and Zaslavsky \cite{TZ2005,TZ2006}. Well-posedness and long-time dynamics of fractional CGL equations were studied in \cite{PG2013,GH2013,LL2013,LBLZ2015}.
+
+Numerical methods for the one-dimensional fractional CGL equation include implicit midpoint finite difference schemes \cite{WH2016}, Galerkin finite elements \cite{LHW2017} and schemes for coupled systems \cite{PJH2020}. For two space dimensions the cost of the nonlocal operator becomes the main issue. Zhang et al.\ \cite{ZLPR2020} proposed linearized ADI schemes for the two-dimensional space-fractional nonlinear CGL equation based on fractional centered differences and proved their convergence; Mohebbi \cite{M2018} proposed fast split-step methods without analysis. Closely related high-order compact ADI schemes were developed for the space-fractional nonlinear Schr\"odinger equation \cite{ZSH2014,WH2016b}. The fourth-order compact approximation of the Riesz derivative that we use goes back to Hao, Sun and Cao \cite{HSC2015}; the underlying fractional centered difference is due to Ortigueira \cite{O2006} and \c{C}elik and Duman \cite{CD2012}.
+
+The BDF2-$\theta$ method is a one-parameter family of second-order two-step formulas that approximates the time derivative at the shifted point $t_{k+1-\theta}$; $\theta=0$ is BDF2. It has been combined with compact schemes for fractional reaction--diffusion systems such as the Gray--Scott model \cite{CLLG2023}. This paper extends the approach of \cite{ZLPR2020,CLLG2023} in four directions.
+\begin{enumerate}
+\item We formulate a linearized compact BDF2-$\theta$ scheme for the two-dimensional fractional CGL equation and prove stability and convergence of order $O(\tau^2+h^4)$. The proofs rest on a short energy identity for BDF2-$\theta$ (Lemma~\ref{lem:bdf}) and on an estimate that handles the complex coefficient $\nu+\mathrm{i}\eta$ in front of the fractional operator (Lemma~\ref{lem:lam}). For real coefficients the latter is the positivity result used in \cite{CLLG2023}; for complex coefficients it requires $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$.
+\item We show that the multistep compact ADI factorization differs from the unsplit scheme by an $O(\tau^2)$ term and that every factor is nonsingular.
+\item We solve the one-dimensional complex symmetric Toeplitz systems of the ADI method directly with the Gohberg--Semencul formula \cite{GS1972}. The cost is $O(M^2\log M)$ per time step and $O(M)$ memory per operator, with no iteration and no preconditioner.
+\item We report numerical experiments that measure the spatial and temporal orders separately, quantify the effect of $\theta$, compare solvers in wall-clock time and illustrate the fractional dynamics with a Benjamin--Feir unstable example. We also identify a pitfall in the implementation of compact schemes with a source term (Remark~\ref{rem:boundary}).
+\end{enumerate}
+
+The paper is organized as follows. Section~\ref{sec:prelim} introduces notation and auxiliary lemmas. Section~\ref{sec:scheme} derives the scheme and Section~\ref{sec:analysis} analyzes it. Section~\ref{sec:adi} presents the ADI factorization and the fast solver. Section~\ref{sec:num} reports numerical results, and Section~\ref{sec:concl} concludes.
+
+\section{Preliminaries}\label{sec:prelim}
+
+\subsection{Problem}
+We consider
+\begin{align}
+&\partial_t u-(\nu+\mathrm{i}\eta)\bigl(\partial_x^{\alpha}+\partial_y^{\beta}\bigr)u+(\kappa+\mathrm{i}\zeta)\abs{u}^2u-\gamma u=f, && (x,y)\in\Omega,\ 0<t\le T, \label{eq:cgl}\\
+&u(x,y,t)=0, && (x,y)\in\mathbb{R}^2\setminus\Omega,\ 0<t\le T,\label{eq:bc}\\
+&u(x,y,0)=\varphi(x,y), && (x,y)\in\mathbb{R}^2,\label{eq:ic}
+\end{align}
+where $\Omega=(x_L,x_R)\times(y_L,y_R)$, $1<\alpha,\beta\le 2$, $\nu>0$, $\kappa>0$, and $\eta,\zeta,\gamma$ are real. The initial function $\varphi$ vanishes outside $\Omega$. The Riesz derivative is
+\[
+\partial_x^{\alpha}u(x,y,t)=-\frac{1}{2\cos(\alpha\pi/2)\Gamma(2-\alpha)}\frac{\partial^2}{\partial x^2}\int_{-\infty}^{\infty}\abs{x-\xi}^{1-\alpha}u(\xi,y,t)\,\mathrm{d}\xi,\qquad 1<\alpha<2,
+\]
+with $\partial_x^2$ for $\alpha=2$; $\partial_y^{\beta}$ is defined analogously. Equivalently $\partial_x^\alpha=-(-\partial_{xx})^{\alpha/2}$. We write
+\[
+c=\nu+\mathrm{i}\eta,\qquad d=\kappa+\mathrm{i}\zeta,\qquad N(u)=\gamma u-d\abs{u}^2u,
+\]
+so that \eqref{eq:cgl} reads $\partial_t u=c(\partial_x^\alpha+\partial_y^\beta)u+N(u)+f$.
+
+\subsection{Grids and norms}
+Let $\tau=T/K$ and $t_k=k\tau$. Let $h_x=(x_R-x_L)/M_1$, $h_y=(y_R-y_L)/M_2$, $x_i=x_L+ih_x$, $y_j=y_L+jh_y$, $h=\max\{h_x,h_y\}$, and let
+$\bar\omega=\{(i,j):0\le i\le M_1,\ 0\le j\le M_2\}$, $\omega=\{(i,j):1\le i\le M_1-1,\ 1\le j\le M_2-1\}$ and $\partial\omega=\bar\omega\setminus\omega$.
+Let $\mathring{V}_h$ be the space of complex grid functions on $\bar\omega$ that vanish on $\partial\omega$. For $u,v\in\mathring{V}_h$,
+\[
+(u,v)=h_xh_y\sum_{(i,j)\in\omega}u_{ij}\overline{v_{ij}},\qquad \norm{v}=\sqrt{(v,v)},\qquad \norm{v}_\infty=\max_{(i,j)\in\omega}\abs{v_{ij}}.
+\]
+Clearly $\norm{v}_\infty\le (h_xh_y)^{-1/2}\norm{v}$.
+
+For a sequence $\{v^k\}$ the BDF2-$\theta$ operator ($0\le\theta\le\tfrac12$) is
+\begin{equation}\label{eq:bdf}
+\Dt v^{k+1}=\frac{1}{\tau}\Bigl(\frac{3-2\theta}{2}v^{k+1}-(2-2\theta)v^k+\frac{1-2\theta}{2}v^{k-1}\Bigr),\qquad k\ge 1,
+\end{equation}
+and $v^{k+1-\theta}=(1-\theta)v^{k+1}+\theta v^k$, $\tilde v^{k+1}=2v^k-v^{k-1}$. A Taylor expansion about $t_{k+1-\theta}$ gives, for smooth $v$,
+\begin{equation}\label{eq:bdfcons}
+\Dt v(t_{k+1})=v'(t_{k+1-\theta})+O(\tau^2),\quad v(t_{k+1-\theta})=v^{k+1-\theta}+O(\tau^2),\quad v(t_{k+1})=\tilde v^{k+1}+O(\tau^2).
+\end{equation}
+
+\subsection{Spatial operators}
+The fractional centered difference \cite{O2006,CD2012} is
+\[
+\delta_x^{\alpha}v_{ij}=-h_x^{-\alpha}\sum_{m=0}^{M_1}g_{i-m}^{(\alpha)}v_{mj},\qquad
+g_k^{(\alpha)}=\frac{(-1)^k\Gamma(\alpha+1)}{\Gamma(\alpha/2-k+1)\Gamma(\alpha/2+k+1)},
+\]
+and $\delta_y^\beta$ is defined analogously. In practice the weights are computed by $g_0^{(\alpha)}=\Gamma(\alpha+1)/\Gamma(\alpha/2+1)^2$ and $g_{k+1}^{(\alpha)}=\bigl(1-\frac{\alpha+1}{\alpha/2+k+1}\bigr)g_k^{(\alpha)}$, which avoids overflow of the Gamma function. The compact operators are
+\[
+A_x^{\alpha}v_{ij}=\frac{\alpha}{24}v_{i-1,j}+\Bigl(1-\frac{\alpha}{12}\Bigr)v_{ij}+\frac{\alpha}{24}v_{i+1,j},\qquad
+A_y^{\beta}v_{ij}=\frac{\beta}{24}v_{i,j-1}+\Bigl(1-\frac{\beta}{12}\Bigr)v_{ij}+\frac{\beta}{24}v_{i,j+1},
+\]
+for $(i,j)\in\omega$, and
+\[
+\Ah=A_x^{\alpha}A_y^{\beta},\qquad \Lambda_h=A_y^{\beta}\delta_x^{\alpha}+A_x^{\alpha}\delta_y^{\beta},\qquad \Lh=-\Lambda_h.
+\]
+Note that $\Ah$ evaluated at a node next to $\partial\omega$ uses the values of its argument on $\partial\omega$.
+
+\begin{lemma}[\cite{HSC2015,ZLPR2020}]\label{lem:cons}
+If the zero extension of $v$ belongs to $C^{4+\alpha}(\mathbb{R})$, then $\delta_x^\alpha v(x_i)=A_x^\alpha\partial_x^\alpha v(x_i)+O(h_x^4)$, and similarly in $y$.
+\end{lemma}
+
+\begin{lemma}\label{lem:ops}
+On $\mathring V_h$ the operators $\Ah$ and $\Lh$ are self-adjoint and positive definite, and
+\[
+\tfrac49\norm{v}^2\le(\Ah v,v)\le\norm{v}^2,\qquad \norm{\Ah v}\le\norm{v}.
+\]
+\end{lemma}
+\begin{proof}
+In matrix form $A_x^\alpha$ is the symmetric tridiagonal Toeplitz matrix with eigenvalues $1-\frac{\alpha}{12}+\frac{\alpha}{12}\cos\frac{m\pi}{M_1}\in(1-\frac{\alpha}{6},1)\subset[\frac23,1)$, and $\Ah=A_y^\beta\otimes A_x^\alpha$, which gives the bounds for $\Ah$. The matrix $-\delta_x^\alpha$ is the symmetric Toeplitz matrix generated by $h_x^{-\alpha}\abs{2\sin(\xi/2)}^\alpha\ge0$, hence it is symmetric positive definite \cite{CD2012}. Therefore $\Lh=A_y^\beta\otimes(-\delta_x^\alpha)+(-\delta_y^\beta)\otimes A_x^\alpha$ is a sum of Kronecker products of symmetric positive definite matrices and is itself symmetric positive definite.
+\end{proof}
+
+We write $\norm{v}_{\Ah}^2=(\Ah v,v)$. The next lemma is the energy identity that drives the analysis.
+
+\begin{lemma}\label{lem:bdf}
+Let $0\le\theta\le 1$ and let $\mathcal{B}$ be self-adjoint positive definite. For any $v^{k-1},v^k,v^{k+1}\in\mathring V_h$,
+\[
+\Re\bigl(\mathcal{B}\Dt v^{k+1},v^{k+1}\bigr)\ge\frac{1}{4\tau}\bigl(G^{k+1}-G^{k}\bigr),
+\]
+where
+\[
+G^{k+1}=(1-\theta)\bigl(\norm{v^{k+1}}_{\mathcal{B}}^2+\norm{2v^{k+1}-v^k}_{\mathcal{B}}^2\bigr)+\theta\bigl(\norm{v^{k+1}}_{\mathcal{B}}^2+\norm{v^k}_{\mathcal{B}}^2\bigr)\ \ge\ \norm{v^{k+1}}_{\mathcal B}^2 .
+\]
+\end{lemma}
+\begin{proof}
+A direct check of the coefficients shows
+\[
+\tau\Dt v^{k+1}=(1-\theta)\Bigl(\tfrac32v^{k+1}-2v^k+\tfrac12v^{k-1}\Bigr)+\theta\,\frac{v^{k+1}-v^{k-1}}{2}.
+\]
+Write $a=v^{k+1}$, $b=v^k$, $e=v^{k-1}$, and let $\langle\cdot,\cdot\rangle=\Re(\mathcal{B}\,\cdot,\cdot)$. The identities
+\begin{align*}
+2\langle 3a-4b+e,a\rangle&=\norm{a}_{\mathcal B}^2+\norm{2a-b}_{\mathcal B}^2-\norm{b}_{\mathcal B}^2-\norm{2b-e}_{\mathcal B}^2+\norm{a-2b+e}_{\mathcal B}^2,\\
+2\langle a-e,a\rangle&=\norm{a}_{\mathcal B}^2-\norm{e}_{\mathcal B}^2+\norm{a-e}_{\mathcal B}^2
+=\bigl(\norm{a}_{\mathcal B}^2+\norm{b}_{\mathcal B}^2\bigr)-\bigl(\norm{b}_{\mathcal B}^2+\norm{e}_{\mathcal B}^2\bigr)+\norm{a-e}_{\mathcal B}^2
+\end{align*}
+follow by expanding both sides. Multiplying the first by $(1-\theta)/4$ and the second by $\theta/4$, adding, and dropping the nonnegative last terms gives the claim.
+\end{proof}
+
+\begin{lemma}\label{lem:lam}
+Let $\theta^*=\nu/(\nu+\abs{c})$ and $0\le\theta\le\theta^*$. For any $w^1,\dots,w^{n+1}\in\mathring V_h$, $n\ge1$,
+\[
+\sum_{k=1}^{n}\Re\bigl(c\,(\Lh w^{k+1-\theta},w^{k+1})\bigr)\ge-\frac{\theta\abs{c}}{2}\norm{\Lh^{1/2}w^1}^2 .
+\]
+\end{lemma}
+\begin{proof}
+Let $a_k=\norm{\Lh^{1/2}w^k}$ and $b_k=(\Lh^{1/2}w^k,\Lh^{1/2}w^{k+1})$, so $\abs{b_k}\le a_ka_{k+1}$. Then
+\[
+\Re\bigl(c(\Lh w^{k+1-\theta},w^{k+1})\bigr)=\nu(1-\theta)a_{k+1}^2+\theta\,\Re(c\,b_k)
+\ge\nu(1-\theta)a_{k+1}^2-\frac{\theta\abs c}{2}\bigl(a_k^2+a_{k+1}^2\bigr).
+\]
+Summing over $k$ gives $\bigl(\nu(1-\theta)-\theta\abs c\bigr)\sum_{k=2}^{n}a_k^2+\bigl(\nu(1-\theta)-\tfrac12\theta\abs c\bigr)a_{n+1}^2-\tfrac12\theta\abs ca_1^2$, and the first two terms are nonnegative because $\nu(1-\theta)\ge\theta\abs c$.
+\end{proof}
+
+\begin{remark}
+For $\eta=0$ we have $\theta^*=\frac12$, and the lemma reduces to the positivity of $\sum_k(v^{k-\theta},v^k)$ used in \cite{CLLG2023}. For complex $c$ that positivity result alone does not suffice, because $\Im b_k$ contributes through $\Im c$. For $\nu=\eta=1$ one obtains $\theta^*=1/(1+\sqrt2)\approx0.41$. The experiments in Section~\ref{sec:num} are stable also for $\theta=0.5$, so the restriction is a sufficient condition from the proof.
+\end{remark}
+
+\begin{lemma}[discrete Gronwall]\label{lem:gron}
+If $y_1\le B$ and $y_{n+1}\le B+C\tau\sum_{k=1}^{n}y_k$ for $n\ge1$, with $B,C\ge0$ and $y_k\ge0$, then $y_{n}\le B\exp(C(n-1)\tau)$.
+\end{lemma}
+
+\section{The compact BDF2-\texorpdfstring{$\theta$}{theta} scheme}\label{sec:scheme}
+
+Let $U_{ij}^k=u(x_i,y_j,t_k)$ and $F_{ij}^k=f(x_i,y_j,t_k)$ for $(i,j)\in\bar\omega$. We apply $\Ah$ to \eqref{eq:cgl} at $(x_i,y_j,t_{k+1-\theta})$. By Lemma~\ref{lem:cons},
+\[
+\Ah\,\partial_x^\alpha u=A_y^\beta\delta_x^\alpha u+O(h_x^4),\qquad \Ah\,\partial_y^\beta u=A_x^\alpha\delta_y^\beta u+O(h_y^4),
+\]
+and, by \eqref{eq:bdfcons}, for $1\le k\le K-1$ and $(i,j)\in\omega$,
+\begin{equation}\label{eq:trunc}
+\Ah\Dt U_{ij}^{k+1}-c\Lambda_hU_{ij}^{k+1-\theta}=\Ah\bigl[(1-\theta)N(\tilde U^{k+1})+\theta N(U^k)\bigr]_{ij}+\bigl[(1-\theta)\Ah F^{k+1}+\theta\Ah F^k\bigr]_{ij}+r_{ij}^{k+1-\theta},
+\end{equation}
+with $\abs{r_{ij}^{k+1-\theta}}\le C_r(\tau^2+h^4)$. For the first step we use the linearized backward Euler method:
+\begin{equation}\label{eq:trunc1}
+\Ah\frac{U^1_{ij}-U^0_{ij}}{\tau}-c\Lambda_hU^1_{ij}=\Ah N(U^0)_{ij}+\Ah F^1_{ij}+r^1_{ij},\qquad \abs{r^1_{ij}}\le C_r(\tau+h^4).
+\end{equation}
+Dropping the truncation errors gives the linearized compact BDF2-$\theta$ scheme: find $u^k\in\mathring V_h$ such that
+\begin{align}
+&\Ah\frac{u^1-u^0}{\tau}-c\Lambda_hu^1=\Ah N(u^0)+\Ah F^1, \label{eq:s1}\\
+&\Ah\Dt u^{k+1}-c\Lambda_hu^{k+1-\theta}=\Ah\bigl[(1-\theta)N(\tilde u^{k+1})+\theta N(u^k)\bigr]\notag\\
+&\hspace{9.5em}+(1-\theta)\Ah F^{k+1}+\theta\Ah F^k,\qquad 1\le k\le K-1,\label{eq:s2}\\
+&u^0_{ij}=\varphi(x_i,y_j),\ (i,j)\in\bar\omega.\label{eq:s3}
+\end{align}
+Each step requires the solution of one linear system with a matrix independent of $k$.
+
+\begin{remark}[Boundary values of the source]\label{rem:boundary}
+Although $u$ vanishes on $\partial\Omega$, its fractional derivatives do not. Hence $f=\partial_tu-c(\partial_x^\alpha+\partial_y^\beta)u+\dots$ is in general nonzero on $\partial\Omega$. Lemma~\ref{lem:cons} at the first interior node uses $\partial_x^\alpha u$ at $x_0$, so $\Ah F$ in \eqref{eq:s1}--\eqref{eq:s2} must use the values of $F$ on $\partial\omega$. If these values are replaced by zero, the truncation error is $O(1)$ at the nodes next to the boundary, and the observed spatial order drops below two (Table~\ref{tab:space}).
+\end{remark}
+
+\begin{theorem}[Solvability]
+For every $\tau>0$ the schemes \eqref{eq:s1} and \eqref{eq:s2} are uniquely solvable.
+\end{theorem}
+\begin{proof}
+The matrices are $\Ah+\tau c\Lh$ and $\Ah+\frac{2\tau(1-\theta)}{3-2\theta}c\Lh$. For $v\ne0$, Lemma~\ref{lem:ops} gives $\Re((\Ah+sc\Lh)v,v)=(\Ah v,v)+s\nu(\Lh v,v)\ge\frac49\norm v^2>0$ for $s\ge0$.
+\end{proof}
+
+\section{Convergence and stability}\label{sec:analysis}
+
+Let $C_u=\max_{\bar\Omega\times[0,T]}\abs{u}$, $K_u=3(C_u+1)$ and
+\[
+L_N=\abs\gamma+3\abs d K_u^2 .
+\]
+For $\abs a,\abs b\le K_u$ we have $\abs{N(a)-N(b)}\le L_N\abs{a-b}$, since $\abs{\abs a^2a-\abs b^2b}\le(\abs a^2+\abs a\abs b+\abs b^2)\abs{a-b}$.
+
+\begin{theorem}[Convergence]\label{thm:conv}
+Let $u$ be smooth enough for \eqref{eq:trunc}--\eqref{eq:trunc1}, let $0\le\theta\le\theta^*$, and let $e^k=U^k-u^k$. Let
+\[
+C^*=C_r\Bigl(\tfrac92\abs{\Omega}(31+2T)\Bigr)^{1/2}\exp\Bigl(\tfrac92(6L_N+1)T\Bigr).
+\]
+If $\tau\le1$, $(12L_N+2)\tau\le\frac29$ and $C^*(\tau^2+h^4)\le(h_xh_y)^{1/2}$, then
+\[
+\norm{e^k}\le C^*(\tau^2+h^4),\qquad 0\le k\le K.
+\]
+\end{theorem}
+\begin{proof}
+\emph{First step.} Subtracting \eqref{eq:s1} from \eqref{eq:trunc1} gives $\Ah e^1/\tau+c\Lh e^1=r^1$, because $e^0=0$. Taking the inner product with $e^1$ and the real part,
+\[
+\frac1\tau\norm{e^1}_{\Ah}^2+\nu\norm{\Lh^{1/2}e^1}^2\le\norm{r^1}\norm{e^1}.
+\]
+Hence, by Lemma~\ref{lem:ops}, $\norm{e^1}\le\frac94\tau\norm{r^1}$ and $\nu\norm{\Lh^{1/2}e^1}^2\le\frac94\tau\norm{r^1}^2$. Since $\norm{r^1}\le\abs\Omega^{1/2}C_r(\tau+h^4)$ and $\tau(\tau+h^4)\le\tau^2+h^4$, we get $\norm{e^1}\le\frac94\abs\Omega^{1/2}C_r(\tau^2+h^4)\le C^*(\tau^2+h^4)$.
+
+\emph{Induction.} Assume $\norm{e^k}\le C^*(\tau^2+h^4)$ for $0\le k\le n$, where $1\le n\le K-1$. Then $\norm{e^k}_\infty\le(h_xh_y)^{-1/2}\norm{e^k}\le1$, so $\norm{u^k}_\infty\le C_u+1$, $\norm{\tilde u^{k+1}}_\infty\le 3(C_u+1)$ and $\norm{\tilde U^{k+1}}_\infty\le 3C_u$ for $k\le n$. Subtracting \eqref{eq:s2} from \eqref{eq:trunc} gives
+\[
+\Ah\Dt e^{k+1}+c\Lh e^{k+1-\theta}=\Ah q^k+r^{k+1-\theta},\]
+\[
+q^k=(1-\theta)\bigl[N(\tilde U^{k+1})-N(\tilde u^{k+1})\bigr]+\theta\bigl[N(U^k)-N(u^k)\bigr],
+\]
+with $\norm{q^k}\le L_N\bigl(2\norm{e^k}+\norm{e^{k-1}}\bigr)$. Take the inner product with $e^{k+1}$, the real part, multiply by $4\tau$ and sum over $k=1,\dots,n$. Lemmas~\ref{lem:bdf} (with $\mathcal B=\Ah$), \ref{lem:lam} and \ref{lem:ops} give
+\[
+\tfrac49\norm{e^{n+1}}^2-G^1-2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2\le4\tau\sum_{k=1}^n\Bigl[L_N\bigl(2\norm{e^k}+\norm{e^{k-1}}\bigr)+\norm{r^{k+1-\theta}}\Bigr]\norm{e^{k+1}} .
+\]
+By Young's inequality and $e^0=0$, the right-hand side is at most $(12L_N+2)\tau\sum_{k=1}^{n+1}\norm{e^k}^2+2\tau\sum_{k=1}^n\norm{r^{k+1-\theta}}^2$. Since $(12L_N+2)\tau\le\frac29$,
+\[
+\norm{e^{n+1}}^2\le\tfrac92B+\tfrac92(12L_N+2)\tau\sum_{k=1}^{n}\norm{e^k}^2,\qquad
+B=G^1+2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2+2\tau\sum_{k=1}^n\norm{r^{k+1-\theta}}^2 .
+\]
+From the first step and $\theta\abs c\le\nu$ we have $G^1\le5\norm{e^1}^2\le\frac{405}{16}\tau^2\norm{r^1}^2$ and $2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2\le\frac92\tau^2\norm{r^1}^2$. Therefore $B\le\abs\Omega C_r^2(31+2T)(\tau^2+h^4)^2$. Also $\norm{e^1}^2\le\frac94G^1\le\frac92B$. Lemma~\ref{lem:gron} now gives $\norm{e^{n+1}}\le C^*(\tau^2+h^4)$, which completes the induction.
+\end{proof}
+
+Now let $v^k$ solve \eqref{eq:s1}--\eqref{eq:s3} with perturbed initial data $v^0=u^0+\phi^0$, and let $\chi^k=v^k-u^k$.
+
+\begin{theorem}[Stability]\label{thm:stab}
+Let $0\le\theta\le\theta^*$ and let the assumptions of Theorem~\ref{thm:conv} hold, with $L_N$ replaced by $L_N'=\abs\gamma+3\abs d(3C_u+6)^2$. There are constants $\tau_0>0$ and $C_s$, independent of $h$, $\tau$ and $\phi^0$, such that if $\tau\le\tau_0$ and $C_s\norm{\phi^0}\le(h_xh_y)^{1/2}$, then
+\[
+\norm{\chi^k}\le C_s\norm{\phi^0},\qquad 0\le k\le K.
+\]
+In particular, the condition on $\phi^0$ holds for small $h$ whenever $\norm{\phi^0}\le Ch^{1+\sigma}$ for some $\sigma>0$.
+\end{theorem}
+\begin{proof}
+The argument follows the proof of Theorem~\ref{thm:conv} with $r\equiv0$. The two differences are $\chi^0\neq0$ and the first-step nonlinearity $q^0=N(v^0)-N(u^0)\neq0$. The first step gives
+\[
+\frac1{2\tau}\bigl(\norm{\chi^1}_{\Ah}^2-\norm{\chi^0}_{\Ah}^2\bigr)+\nu\norm{\Lh^{1/2}\chi^1}^2\le L_N'\norm{\chi^0}\norm{\chi^1},
+\]
+so for $\tau L_N'\le\frac19$ we get $\norm{\chi^1}\le3\norm{\chi^0}$ and $\tau\norm{\Lh^{1/2}\chi^1}^2\le C\norm{\chi^0}^2$. In the summed inequality, $G^1\le9(\norm{\chi^1}^2+\norm{\chi^0}^2)$ and $q^k$ obeys the same bound with $L_N'$, because the induction hypothesis gives $\norm{\chi^k}_\infty\le1$ and therefore $\norm{v^k}_\infty\le C_u+2$. Lemma~\ref{lem:gron} gives the result.
+\end{proof}
+
+\section{Multistep compact ADI method and fast solver}\label{sec:adi}
+
+\subsection{ADI factorization}
+Let $w_0=\frac{3-2\theta}{2}$ and $\psi=\Dt u^{k+1}$. Then $u^{k+1}=\frac{\tau}{w_0}\psi+\hat u^k$ with $\hat u^k=\frac{4(1-\theta)u^k-(1-2\theta)u^{k-1}}{3-2\theta}$. Substituting into \eqref{eq:s2} gives
+\begin{equation}\label{eq:psi}
+\bigl(\Ah-\mu\Lambda_h\bigr)\psi=R^k,\qquad \mu=\frac{2\tau(1-\theta)}{3-2\theta}\,c,
+\end{equation}
+\[
+\begin{aligned}R^k={}&c\theta\Lambda_hu^k+c(1-\theta)\Lambda_h\hat u^k\\&+\Ah\bigl[(1-\theta)N(\tilde u^{k+1})+\theta N(u^k)\bigr]+(1-\theta)\Ah F^{k+1}+\theta\Ah F^k .\end{aligned}
+\]
+Since $(A_x^\alpha-\mu\delta_x^\alpha)(A_y^\beta-\mu\delta_y^\beta)=\Ah-\mu\Lambda_h+\mu^2\delta_x^\alpha\delta_y^\beta$, the multistep compact ADI method replaces \eqref{eq:psi} by
+\begin{equation}\label{eq:adi}
+(A_x^\alpha-\mu\delta_x^\alpha)\psi^*=R^k,\qquad(A_y^\beta-\mu\delta_y^\beta)\psi=\psi^*,\qquad u^{k+1}=\frac{\tau}{w_0}\psi+\hat u^k .
+\end{equation}
+Thus the ADI scheme is \eqref{eq:s2} with the extra term $\mu^2\delta_x^\alpha\delta_y^\beta\Dt u^{k+1}$ on the left. For a smooth exact solution $\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}$ is bounded (it approximates $\partial_x^\alpha\partial_y^\beta\partial_tu$), so this term is $O(\tau^2)$ and the ADI scheme has the same consistency order $O(\tau^2+h^4)$. Each factor is nonsingular because $\Re\bigl((A_x^\alpha-\mu\delta_x^\alpha)v,v\bigr)\ge\frac23\norm v^2$ ($\Re\mu\ge0$ and $-\delta_x^\alpha$ is positive definite). A complete stability proof for the factorized scheme with complex $\mu$ is not given here. The numerical results below show that the ADI solution converges with the predicted orders.
+
+\subsection{Gohberg--Semencul direct solver}
+In matrix form, with $U\in\mathbb{C}^{(M_1-1)\times(M_2-1)}$ storing $u_{ij}$, \eqref{eq:adi} reads $T_x\Psi T_y=R$ with $T_x=A_x-\mu B_x$, $T_y=A_y-\mu B_y$. Here $B_x$ is the symmetric Toeplitz matrix of $\delta_x^\alpha$. Both $T_x$ and $T_y$ are dense complex symmetric (not Hermitian) Toeplitz matrices, and they do not depend on $k$.
+
+\emph{Products.} A Toeplitz matrix of order $m$ is embedded in a circulant matrix of order $2(m+1)$. For $m=2^p-1$ this is a power of two. A product then costs $O(m\log m)$ by FFT, and applying $\Lambda_h$ and $\Ah$ to a grid function costs $O(M^2\log M)$ with $M=\max(M_1,M_2)$.
+
+\emph{Solves.} For a nonsingular symmetric Toeplitz matrix $T$ of order $m$, let $x=T^{-1}e_1$, $w=ZJx$, where $J$ is the reversal matrix and $Z$ the down-shift matrix, and let $L(v)$ denote the lower-triangular Toeplitz matrix with first column $v$. The Gohberg--Semencul formula \cite{GS1972} gives
+\begin{equation}\label{eq:gs}
+T^{-1}=\frac{1}{x_1}\Bigl(L(x)L(x)^{\top}-L(w)L(w)^{\top}\Bigr).
+\end{equation}
+The vector $x$ is computed once by the Levinson recursion \cite{L1947} in $O(m^2)$ operations. The recursion requires the leading principal submatrices of $T_x$ to be nonsingular. This holds because each of them has the form $A-\mu B$ with $\Re\bigl((A-\mu B)v,v\bigr)>0$. Afterwards each solve with $T$ consists of four triangular Toeplitz products, that is six FFTs of length $2(m+1)$ when the transforms of $x$ and $w$ are stored. Therefore one time step of \eqref{eq:adi} costs $O(M^2\log M)$ operations, the same as the products, with no iteration, and the solver needs only $O(M)$ memory. The formula is exact; in our tests the resulting ADI solution agrees with the one computed by LU factorization to within $5\times10^{-12}$.
+
+As an alternative we also implemented a preconditioned conjugate orthogonal conjugate gradient (COCG) method for the complex symmetric systems, with a $\tau$-matrix (DST-I) preconditioner; see \cite{CN1996} for preconditioned iterations for Toeplitz systems. It needs 5--7 iterations independently of $M$, but in our implementation it is slower than \eqref{eq:gs}.
+
+\section{Numerical experiments}\label{sec:num}
+
+All computations use Python 3 with NumPy and SciPy on an Intel Xeon Gold 6530 processor; the code is available at \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}. Unless stated otherwise, the ADI method \eqref{eq:adi} with the Gohberg--Semencul solver is used, and $E=\max_{0\le k\le K}\norm{U^k-u^k}$.
+
+\subsection{Example 1: manufactured solution}
+Let $\Omega=(-1,1)^2$, $T=1$, $\nu=\eta=\kappa=1$, $\zeta=2$, $\gamma=3$, and
+\[
+u(x,y,t)=(1-x^2)^{p}(1-y^2)^{q}e^{\mathrm{i}t}.
+\]
+The source $f$ is computed exactly with the closed form of the fractional Laplacian of $(1-x^2)_+^p$ \cite{D2012}:
+\[
+\partial_x^\alpha(1-x^2)_+^p=-\frac{2^\alpha\,\Gamma(\frac{\alpha+1}{2})\,\Gamma(p+1)}{\Gamma(\frac12)\,\Gamma(p+1-\frac\alpha2)}\;{}_2F_1\Bigl(\frac{\alpha+1}{2},\frac\alpha2-p;\frac12;x^2\Bigr),\qquad\abs x\le1 .
+\]
+We use $p=q=4$ (the test function of earlier work) and the smoother, non-symmetric choice $p=8$, $q=9$.
+
+\paragraph{Spatial order.}
+The time step is chosen so small ($\tau=1/4000$, and $\tau=1/16000$ for $h=1/64$) that the temporal error is negligible. Table~\ref{tab:space} and Fig.~\ref{fig:space} show fourth-order convergence for all $(\alpha,\beta)$. For $p=q=4$ the zero extension of $u$ is only $C^3$ across $\partial\Omega$, but the global error still decreases at fourth order on these grids. The last column of Table~\ref{tab:space} repeats the computation with the boundary values of $F$ set to zero (Remark~\ref{rem:boundary}): the order then drops to $1.4$--$1.7$.
+
+\begin{table}[ht]\centering\small
+\caption{Example 1, spatial convergence ($\tau\le1/4000$, $\theta=0$): $E$ and observed order.}\label{tab:space}
+\setlength{\tabcolsep}{3pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{c cc cc cc cc cc}
+\toprule
+& \multicolumn{2}{c}{$p,q=8,9$, $(1.2,1.8)$} & \multicolumn{2}{c}{$p,q=8,9$, $(1.5,1.5)$} & \multicolumn{2}{c}{$p,q=8,9$, $(1.8,1.2)$} & \multicolumn{2}{c}{$p=q=4$, $(1.5,1.5)$} & \multicolumn{2}{c}{$p=q=4$, $F|_{\partial\omega}:=0$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+$h$ & $E$ & order & $E$ & order & $E$ & order & $E$ & order & $E$ & order\\
+\midrule
+1/4  & 6.95e-3 & --   & 6.48e-3 & --   & 6.08e-3 & --   & --      & --   & --      & --\\
+1/8  & 4.01e-4 & 4.11 & 3.91e-4 & 4.05 & 3.66e-4 & 4.05 & 3.31e-4 & --   & 1.05e-3 & --\\
+1/16 & 2.45e-5 & 4.03 & 2.41e-5 & 4.02 & 2.25e-5 & 4.03 & 1.91e-5 & 4.11 & 3.92e-4 & 1.42\\
+1/32 & 1.54e-6 & 4.00 & 1.51e-6 & 3.99 & 1.41e-6 & 3.99 & 1.11e-6 & 4.10 & 1.22e-4 & 1.68\\
+1/64 & 9.59e-8 & 4.00 & 9.44e-8 & 4.00 & 8.82e-8 & 4.00 & 6.41e-8 & 4.12 & 3.67e-5 & 1.73\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.48\textwidth]{figs/space_order.png}\hfill
+\includegraphics[width=0.48\textwidth]{figs/time_order.png}
+\caption{Example 1. Left: spatial convergence. Right: temporal convergence ($h=1/64$).}\label{fig:space}
+\end{figure}
+
+\paragraph{Temporal order.}
+With $h=1/64$ fixed, the error against the exact solution contains a fixed spatial part, so its observed order approaches two only slowly. We therefore also report $\norm{u_\tau^K-u_{\tau/2}^{2K}}$, in which the spatial error cancels. Table~\ref{tab:time} confirms second order.
+
+\begin{table}[ht]\centering\small
+\caption{Example 1, temporal convergence ($h=1/64$, $\theta=0$, $(\alpha,\beta)=(1.5,1.5)$).}\label{tab:time}
+\begin{tabular}{c cc cc cc}
+\toprule
+& \multicolumn{4}{c}{$p,q=8,9$} & \multicolumn{2}{c}{$p=q=4$}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+$\tau$ & $E$ & order & $\norm{u_\tau^K-u_{\tau/2}^{2K}}$ & order & $\norm{u_\tau^K-u_{\tau/2}^{2K}}$ & order\\
+\midrule
+1/10  & 1.01e-2 & --   & 4.51e-3 & --   & 5.98e-3 & --\\
+1/20  & 2.89e-3 & 1.80 & 1.25e-3 & 1.86 & 1.88e-3 & 1.67\\
+1/40  & 8.02e-4 & 1.85 & 3.27e-4 & 1.93 & 4.94e-4 & 1.93\\
+1/80  & 2.19e-4 & 1.87 & 8.35e-5 & 1.97 & 1.26e-4 & 1.97\\
+1/160 & 5.96e-5 & 1.88 & 2.11e-5 & 1.99 & 3.17e-5 & 1.99\\
+1/320 & 1.60e-5 & 1.90 & 5.29e-6 & 1.99 & --      & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Effect of $\theta$.}
+Table~\ref{tab:theta} shows the error at $t=T$ for several $\theta$ ($h=1/64$, $p,q=8,9$, $\alpha=\beta=1.5$). All values of $\theta$ give second order. The error constant decreases monotonically with $\theta$; at $\tau=1/160$ it is $36\%$ smaller for $\theta=0.5$ than for BDF2. Here $\theta^*\approx0.41$, so $\theta=0.5$ lies outside the range covered by Theorem~\ref{thm:conv}; the computation is nevertheless stable.
+
+\begin{table}[ht]\centering\small
+\caption{Example 1, error $\norm{U^K-u^K}$ for different $\theta$.}\label{tab:theta}
+\begin{tabular}{c ccccc}
+\toprule
+$\tau$ & $\theta=0$ & $\theta=0.1$ & $\theta=0.25$ & $\theta=0.4$ & $\theta=0.5$\\
+\midrule
+1/20  & 1.68e-3 & 1.58e-3 & 1.42e-3 & 1.23e-3 & 1.10e-3\\
+1/40  & 4.39e-4 & 4.11e-4 & 3.66e-4 & 3.17e-4 & 2.82e-4\\
+1/80  & 1.12e-4 & 1.04e-4 & 9.29e-5 & 8.03e-5 & 7.14e-5\\
+1/160 & 2.81e-5 & 2.63e-5 & 2.34e-5 & 2.02e-5 & 1.80e-5\\
+order (last) & 1.99 & 1.99 & 1.99 & 1.99 & 1.99\\
+relative to $\theta=0$ & -- & $-6\%$ & $-17\%$ & $-28\%$ & $-36\%$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Computational cost}
+Table~\ref{tab:cpu} compares, per time step and on one core, (i) the unsplit scheme \eqref{eq:s2} solved by GMRES with the ADI preconditioner, (ii) the ADI scheme with dense LU factorizations and dense matrix products ($O(M^3)$ per step), (iii) the ADI scheme with FFT products and $\tau$-preconditioned COCG, and (iv) the ADI scheme with FFT products and the Gohberg--Semencul solver. Here $M$ denotes the number of unknowns per direction. All three ADI solvers produce the same solution to within $5\times10^{-12}$. The unsplit scheme is already about $125$ times slower than (iv) for $M=255$. The Gohberg--Semencul solver is faster than dense LU for all $M$, by a factor of $2.5$ for $M=4095$; its time grows by a factor of about 3--4 per doubling of $M$, compared with 7--8 for LU. The smaller gain for $M=2047$ was observed in repeated runs on this machine and has not been investigated further. With 16 threads, multithreaded BLAS makes dense LU competitive for the sizes tested (12.8\,s versus 13.3\,s per step for $M=4095$). Even then the fast solver keeps the $O(M)$ memory of each operator, while the dense LU factors of $T_x$ and $T_y$ need 268\,MB each at $M=4095$.
+
+\begin{table}[ht]\centering\small
+\caption{Wall-clock time per time step in seconds (single thread, $\alpha=\beta=1.5$, 10 steps including setup).}\label{tab:cpu}
+\begin{tabular}{r cccc c}
+\toprule
+$M$ & unsplit + GMRES & ADI + LU & ADI + COCG & ADI + GS & LU / GS\\
+\midrule
+255  & 3.27 & 0.034 & 0.078 & 0.026 & 1.3\\
+511  & --   & 0.226 & 0.456 & 0.138 & 1.6\\
+1023 & --   & 1.75  & 2.42  & 0.842 & 2.1\\
+2047 & --   & 14.6  & 39.0  & 13.4  & 1.1\\
+4095 & --   & 103   & --    & 40.4  & 2.5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Example 2: Benjamin--Feir unstable patterns}
+We solve \eqref{eq:cgl} with $f=0$, $\nu=1$, $\eta=2$, $\kappa=1$, $\zeta=-1.2$, $\gamma=1$, $\alpha=\beta$, on $\Omega=(-50,50)^2$ with $256$ intervals per direction, $\tau=0.05$ and $T=60$. The initial value is small random noise, the same for all $\alpha$. For $\alpha=2$ these parameters satisfy $1+\eta\zeta/(\nu\kappa)<0$, so the homogeneous oscillation is Benjamin--Feir unstable \cite{AK2002}. Fig.~\ref{fig:pattern} shows $\abs u$ at $t=20,40,60$. As $\alpha$ decreases, the cellular structures become larger and contain fewer defects; for $\alpha\to2$ the dynamics approach the fine-scale spatiotemporal chaos of the classical equation. Each run of 1200 steps took about 140\,s.
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.8\textwidth]{figs/pattern.png}
+\caption{Example 2: $\abs u$ for $\alpha=\beta\in\{1.2,1.5,1.8,2.0\}$ (rows) at $t=20,40,60$ (columns).}\label{fig:pattern}
+\end{figure}
+
+\section{Conclusions}\label{sec:concl}
+We have presented and analyzed a linearized fourth-order compact BDF2-$\theta$ scheme for the two-dimensional space-fractional complex Ginzburg--Landau equation. An energy identity for BDF2-$\theta$ and an estimate for the complex diffusion coefficient yield stability and convergence of order $O(\tau^2+h^4)$ for $0\le\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$. The multistep compact ADI factorization, combined with a Gohberg--Semencul direct solver, costs $O(M^2\log M)$ per step with $O(M)$ memory per operator. The experiments confirm the predicted orders, show that $\theta>0$ reduces the temporal error constant, and illustrate the effect of the fractional order on Benjamin--Feir patterns.
+
+Two questions remain open: a stability proof for the factorized ADI scheme with complex $\mu$, and whether the restriction on $\theta$ can be removed. Natural extensions are variable time steps and spatial discretizations with conserved or dissipated discrete energies.
+
+\section*{Data availability}
+The code and all data needed to reproduce the results are available at \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}.
+
+\begin{thebibliography}{99}\small
+\bibitem{ZLPR2020} Q.F. Zhang, X.M. Lin, K.J. Pan, Y.Z. Ren, Linearized ADI schemes for two-dimensional space-fractional nonlinear Ginzburg--Landau equation, Comput. Math. Appl. 80 (2020) 1201--1220.
+\bibitem{CLLG2023} L. Chai, Y. Liu, H. Li, W. Gao, Fast TT-M fourth-order compact difference schemes for a two-dimensional space fractional Gray--Scott model, Comput. Math. Appl. 141 (2023) 191--206.
+\bibitem{GL1950} V.L. Ginzburg, L.D. Landau, On the theory of superconductivity, Zh. Eksp. Teor. Fiz. 20 (1950) 1064--1082.
+\bibitem{AK2002} I.S. Aranson, L. Kramer, The world of the complex Ginzburg--Landau equation, Rev. Modern Phys. 74 (2002) 99--143.
+\bibitem{TZ2005} V.E. Tarasov, G.M. Zaslavsky, Fractional Ginzburg--Landau equation for fractal media, Physica A 354 (2005) 249--261.
+\bibitem{TZ2006} V.E. Tarasov, G.M. Zaslavsky, Fractional dynamics of coupled oscillators with long-range interaction, Chaos 16 (2006) 023110.
+\bibitem{PG2013} X.K. Pu, B.L. Guo, Well-posedness and dynamics for the fractional Ginzburg--Landau equation, Appl. Anal. 92 (2013) 318--334.
+\bibitem{GH2013} B.L. Guo, Z.H. Huo, Well-posedness for the nonlinear fractional Schr\"odinger equation and inviscid limit behavior of solution for the fractional Ginzburg--Landau equation, Fract. Calc. Appl. Anal. 16 (2013) 226--242.
+\bibitem{LL2013} H. Lu, S.J. L\"u, Asymptotic dynamics of 2D fractional complex Ginzburg--Landau equation, Int. J. Bifurcation Chaos 23 (2013) 1350202.
+\bibitem{LBLZ2015} H. Lu, P.W. Bates, S.J. L\"u, M.J. Zhang, Dynamics of the 3-D fractional complex Ginzburg--Landau equation, J. Differential Equations 259 (2015) 5276--5301.
+\bibitem{WH2016} P.D. Wang, C.M. Huang, An implicit midpoint difference scheme for the fractional Ginzburg--Landau equation, J. Comput. Phys. 312 (2016) 31--49.
+\bibitem{LHW2017} M. Li, C.M. Huang, N. Wang, Galerkin finite element method for the nonlinear fractional Ginzburg--Landau equation, Appl. Numer. Math. 118 (2017) 131--149.
+\bibitem{PJH2020} K.J. Pan, X.Y. Jin, D.D. He, Pointwise error estimates of a linearized difference scheme for strongly coupled fractional Ginzburg--Landau equations, Math. Methods Appl. Sci. 43 (2020) 512--535.
+\bibitem{M2018} A. Mohebbi, Fast and high-order numerical algorithms for the solution of multidimensional nonlinear fractional Ginzburg--Landau equation, Eur. Phys. J. Plus 133 (2018) 67.
+\bibitem{ZSH2014} X. Zhao, Z.Z. Sun, Z.P. Hao, A fourth-order compact ADI scheme for two-dimensional nonlinear space fractional Schr\"odinger equation, SIAM J. Sci. Comput. 36 (2014) A2865--A2886.
+\bibitem{WH2016b} P.D. Wang, C.M. Huang, Split-step alternating direction implicit difference scheme for the fractional Schr\"odinger equation in two dimensions, Comput. Math. Appl. 71 (2016) 1114--1128.
+\bibitem{HSC2015} Z.P. Hao, Z.Z. Sun, W.R. Cao, A fourth-order approximation of fractional derivatives with its applications, J. Comput. Phys. 281 (2015) 787--805.
+\bibitem{O2006} M.D. Ortigueira, Riesz potential operators and inverses via fractional centred derivatives, Int. J. Math. Math. Sci. 2006 (2006) 48391.
+\bibitem{CD2012} C. \c{C}elik, M. Duman, Crank--Nicolson method for the fractional diffusion equation with the Riesz fractional derivative, J. Comput. Phys. 231 (2012) 1743--1750.
+\bibitem{GS1972} I.C. Gohberg, A.A. Semencul, On the inversion of finite Toeplitz matrices and their continuous analogs, Mat. Issled. 7 (1972) 201--223.
+\bibitem{L1947} N. Levinson, The Wiener RMS (root mean square) error criterion in filter design and prediction, J. Math. Phys. 25 (1947) 261--278.
+\bibitem{CN1996} R.H. Chan, M.K. Ng, Conjugate gradient methods for Toeplitz systems, SIAM Rev. 38 (1996) 427--482.
+\bibitem{D2012} B. Dyda, Fractional calculus for power functions and eigenvalues of the fractional Laplacian, Fract. Calc. Appl. Anal. 15 (2012) 536--555.
+\end{thebibliography}
+
+\end{document}
