@@ -37,4 +37,5 @@ preferred-citation:
       affiliation: "School of Mathematical Sciences, Inner Mongolia University"
   year: 2026
   status: preprint
-  url: "https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau/blob/main/manuscript/paper_en.pdf"
+  doi: "10.5281/zenodo.25333724"
+  url: "https://doi.org/10.5281/zenodo.25333724"
