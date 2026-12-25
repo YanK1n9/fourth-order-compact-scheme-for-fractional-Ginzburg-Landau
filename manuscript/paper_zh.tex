@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-本文研究带 Riesz 空间分数阶导数（$1<\alpha,\beta\le2$）的二维复 Ginzburg--Landau 方程的线性化有限差分方法。时间方向采用两步 BDF2-$\theta$ 格式族（$\theta=0$ 即标准 BDF2），三次非线性项用外推线性化，空间方向采用分数阶中心差分结合四阶紧致算子。我们证明了格式的唯一可解性、关于初值的稳定性以及离散 $L^2$ 范数下 $O(\tau^2+h^4)$ 阶收敛。分析基于 BDF2-$\theta$ 算子的一个新的能量恒等式，并且显式处理了复扩散系数 $\nu+\mathrm{i}\eta$，由此得到充分条件 $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$。为了高效求解，我们采用多步紧致 ADI 分裂。每个一维方程组都是稠密的复对称 Toeplitz 方程组，我们用 Gohberg--Semencul 公式直接求解：只需做一次 Levinson 递推，之后每次求解仅需 6 次 FFT，因此每个时间步的计算量为 $O(M^2\log M)$，算子只需 $O(M)$ 存储。数值实验分别测量了空间阶和时间阶，结果分别为 4 和 2。$\theta$ 增大可使时间误差常数最多减小 $36\%$。单核条件下，当每个方向有 $M=4095$ 个未知量时，快速解法比稠密 LU 分解快 $2.5$ 倍。一个 Benjamin--Feir 不稳定算例展示了分数阶对胞状斑图的影响。此外我们指出：紧致算子作用于源项时必须包含源项的边界值，否则实测空间阶会降到 2 以下。
+本文研究带 Riesz 空间分数阶导数（$1<\alpha,\beta\le2$）的二维复 Ginzburg--Landau 方程的线性化有限差分方法。时间方向采用两步 BDF2-$\theta$ 格式族（$\theta=0$ 即标准 BDF2），三次非线性项用外推线性化，空间方向采用分数阶中心差分结合四阶紧致算子。我们证明了格式的唯一可解性、关于初值的稳定性以及离散 $L^2$ 范数下 $O(\tau^2+h^4)$ 阶收敛。分析基于 BDF2-$\theta$ 算子的一个新的能量恒等式，并且显式处理了复扩散系数 $\nu+\mathrm{i}\eta$，由此得到充分条件 $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$。为了高效求解，我们采用多步紧致 ADI 分裂，并证明所得 ADI 格式在对 $\theta$ 的相同条件下稳定且同阶收敛。每个一维方程组都是稠密的复对称 Toeplitz 方程组，我们用 Gohberg--Semencul 公式直接求解：只需做一次 Levinson 递推，之后每次求解仅需 6 次 FFT，因此每个时间步的计算量为 $O(M^2\log M)$，算子只需 $O(M)$ 存储。数值实验分别测量了空间阶和时间阶，结果分别为 4 和 2。$\theta$ 增大可使时间误差常数最多减小 $36\%$。单核条件下，当每个方向有 $M=4095$ 个未知量时，快速解法比稠密 LU 分解快 $2.5$ 倍。一个 Benjamin--Feir 不稳定算例展示了分数阶对胞状斑图的影响。此外我们指出：紧致算子作用于源项时必须包含源项的边界值，否则实测空间阶会降到 2 以下。
 
 \medskip\noindent\textbf{关键词：}空间分数阶 Ginzburg--Landau 方程；BDF2-$\theta$ 格式；紧致差分；ADI 方法；Gohberg--Semencul 公式；收敛性
 
@@ -46,12 +46,12 @@
 BDF2-$\theta$ 是一族单参数的二阶两步公式，它在偏移节点 $t_{k+1-\theta}$ 处逼近时间导数，$\theta=0$ 即 BDF2。该方法已与紧致格式结合用于 Gray--Scott 模型等分数阶反应扩散系统 \cite{CLLG2023}。本文在 \cite{ZLPR2020,CLLG2023} 的基础上做了以下四方面工作。
 \begin{enumerate}
 \item 对二维分数阶 CGL 方程构造线性化紧致 BDF2-$\theta$ 格式，并证明其稳定性和 $O(\tau^2+h^4)$ 阶收敛。证明依赖 BDF2-$\theta$ 的一个简短能量恒等式（引理~\ref{lem:bdf}），以及一个处理分数阶算子前复系数 $\nu+\mathrm{i}\eta$ 的估计（引理~\ref{lem:lam}）。系数为实数时，后者就是 \cite{CLLG2023} 中使用的正性结论；系数为复数时，它要求 $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$。
-\item 证明多步紧致 ADI 分裂与不分裂格式只相差一个 $O(\tau^2)$ 项，并且每个因子都非奇异。
+\item 证明多步紧致 ADI 分裂与不分裂格式只相差一个 $O(\tau^2)$ 项，每个因子都非奇异，并证明 ADI 格式本身的稳定性和收敛性（定理~\ref{thm:adiconv}、\ref{thm:adistab}）。附加项的系数是复数；通过对称化变换和适当的检验函数，可以证明对 $\theta$ 的条件保持不变。
 \item 用 Gohberg--Semencul 公式 \cite{GS1972} 直接求解 ADI 方法中的一维复对称 Toeplitz 方程组。每个时间步计算量为 $O(M^2\log M)$，每个算子存储量为 $O(M)$，无需迭代，也无需预条件子。
 \item 数值实验分别测量空间阶和时间阶，量化 $\theta$ 的影响，比较不同求解器的实际耗时，并用 Benjamin--Feir 不稳定算例展示分数阶动力学。我们还指出了带源项的紧致格式在实现上的一个易错点（注~\ref{rem:boundary}）。
 \end{enumerate}
 
-全文安排如下：第~\ref{sec:prelim} 节给出记号和辅助引理；第~\ref{sec:scheme} 节推导格式；第~\ref{sec:analysis} 节进行理论分析；第~\ref{sec:adi} 节给出 ADI 分裂与快速解法；第~\ref{sec:num} 节为数值实验；第~\ref{sec:concl} 节为结论。
+全文安排如下：第~\ref{sec:prelim} 节给出记号和辅助引理；第~\ref{sec:scheme} 节推导格式；第~\ref{sec:analysis} 节进行理论分析；第~\ref{sec:adi} 节给出 ADI 分裂、其稳定性与收敛性以及快速解法；第~\ref{sec:num} 节为数值实验；第~\ref{sec:concl} 节为结论。
 
 \section{预备知识}\label{sec:prelim}
 
@@ -278,7 +278,139 @@ B=G^1+2\theta\abs c\tau\norm{\Lh^{1/2}e^1}^2+2\tau\sum_{k=1}^n\norm{r^{k+1-\thet
 \begin{equation}\label{eq:adi}
 (A_x^\alpha-\mu\delta_x^\alpha)\psi^*=R^k,\qquad(A_y^\beta-\mu\delta_y^\beta)\psi=\psi^*,\qquad u^{k+1}=\frac{\tau}{w_0}\psi+\hat u^k .
 \end{equation}
-也就是说，ADI 格式相当于在 \eqref{eq:s2} 左端多加了一项 $\mu^2\delta_x^\alpha\delta_y^\beta\Dt u^{k+1}$。对光滑的精确解，$\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}$ 有界（它逼近 $\partial_x^\alpha\partial_y^\beta\partial_tu$），所以该项为 $O(\tau^2)$，ADI 格式的相容阶仍为 $O(\tau^2+h^4)$。由于 $\Re\mu\ge0$ 且 $-\delta_x^\alpha$ 正定，$\Re\bigl((A_x^\alpha-\mu\delta_x^\alpha)v,v\bigr)\ge\frac23\norm v^2$，所以每个因子都非奇异。复系数 $\mu$ 下分裂格式的完整稳定性证明本文没有给出；下面的数值结果表明 ADI 解以预期的阶收敛。
+也就是说，ADI 格式相当于在 \eqref{eq:s2} 左端多加了一项 $\mu^2\delta_x^\alpha\delta_y^\beta\Dt u^{k+1}$。对光滑的精确解，$\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}$ 有界（它逼近 $\partial_x^\alpha\partial_y^\beta\partial_tu$），所以该项为 $O(\tau^2)$，ADI 格式的相容阶仍为 $O(\tau^2+h^4)$。首步 \eqref{eq:s1} 作同样的分裂：
+\begin{equation}\label{eq:adi1}
+(A_x^\alpha-\tau c\delta_x^\alpha)\psi^*=c\Lambda_hu^0+\Ah N(u^0)+\Ah F^1,\qquad(A_y^\beta-\tau c\delta_y^\beta)\psi=\psi^*,\qquad u^1=u^0+\tau\psi .
+\end{equation}
+由于 $\Re\mu\ge0$ 且 $-\delta_x^\alpha$ 正定，$\Re\bigl((A_x^\alpha-\mu\delta_x^\alpha)v,v\bigr)\ge\frac23\norm v^2$，所以每个因子都非奇异，ADI 格式唯一可解。
+
+\subsection{ADI 格式的稳定性与收敛性}\label{sec:adian}
+第~\ref{sec:analysis} 节的定理针对不分裂格式。下面对实际计算所用的 ADI 格式 \eqref{eq:adi1}、\eqref{eq:adi} 证明相应结论。记 $s=\frac{2\tau(1-\theta)}{3-2\theta}$，则 $\mu=sc$，$0<s\le\tau$。消去 $\psi$、$\psi^*$ 得
+\begin{align}
+&(\Ah+\tau^2c^2\delta_x^\alpha\delta_y^\beta)\frac{u^1-u^0}{\tau}+c\Lh u^1=\Ah N(u^0)+\Ah F^1,\label{eq:b1}\\
+&(\Ah+\mu^2\delta_x^\alpha\delta_y^\beta)\Dt u^{k+1}+c\Lh u^{k+1-\theta}=\Ah\bigl[(1-\theta)N(\tilde u^{k+1})+\theta N(u^k)\bigr]\notag\\
+&\hspace{9.5em}+(1-\theta)\Ah F^{k+1}+\theta\Ah F^k,\qquad1\le k\le K-1.\label{eq:b2}
+\end{align}
+除定理~\ref{thm:conv} 要求的光滑性外，再设 $\abs{\delta_x^\alpha\delta_y^\beta\partial_tu}\le C_Q$，$C_Q$ 与 $h$、$\tau$ 无关。由于
+\[
+\Dt U^{k+1}=\frac{3-2\theta}{2}\,\frac{U^{k+1}-U^k}{\tau}-\frac{1-2\theta}{2}\,\frac{U^k-U^{k-1}}{\tau},
+\]
+有 $\abs{\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}}\le2C_Q$。因此精确解代入 \eqref{eq:b1}、\eqref{eq:b2} 的余项 $\hat r^0$、$\hat r^k$ 满足
+\begin{equation}\label{eq:rhat}
+\abs{\hat r^0}\le\hat C_r(\tau+h^4),\qquad\abs{\hat r^k}\le\hat C_r(\tau^2+h^4)\ (k\ge1),\qquad\hat C_r=C_r+\abs c^2C_Q .
+\end{equation}
+
+因为 $\mu^2$ 是复数，$\Ah+\mu^2\delta_x^\alpha\delta_y^\beta$ 不能定义范数，直接与 $e^{k+1}$ 作内积并不合适。我们先对格式作变换。令
+\[
+\mathcal S=(A_x^\alpha)^{1/2}(A_y^\beta)^{1/2},\quad\mathcal X=(A_x^\alpha)^{-1/2}(-\delta_x^\alpha)(A_x^\alpha)^{-1/2},\quad\mathcal Y=(A_y^\beta)^{-1/2}(-\delta_y^\beta)(A_y^\beta)^{-1/2}.
+\]
+$\mathcal X$、$\mathcal Y$ 对称正定，且作用于不同方向，所以可交换，可以同时酉对角化，并且
+\begin{equation}\label{eq:tr}
+\Ah=\mathcal S^2,\qquad\Lh=\mathcal S\mathcal H\mathcal S,\quad\mathcal H=\mathcal X+\mathcal Y,\qquad\delta_x^\alpha\delta_y^\beta=\mathcal S\mathcal X\mathcal Y\mathcal S .
+\end{equation}
+由引理~\ref{lem:ops} 证明中的界，$\frac23\norm v\le\norm{\mathcal Sv}\le\norm v$，$\norm{\mathcal S^{-1}v}\le\frac32\norm v$。定义
+\[
+\mathcal P=I+s^2c^2\mathcal X\mathcal Y,\quad\mathcal P_1=I+\tau^2c^2\mathcal X\mathcal Y,\quad\mathcal E=I+s^2\abs c^2\mathcal X\mathcal Y,\quad\mathcal E_1=I+\tau^2\abs c^2\mathcal X\mathcal Y,\quad\sigma=\frac{\nu}{\abs c}\in(0,1].
+\]
+这些算子两两可交换，也与 $\mathcal H$ 可交换；$\mathcal E$、$\mathcal E_1$ 对称正定。
+
+\begin{lemma}\label{lem:P}
+对任意 $v\in\mathring V_h$，$\sigma\norm{\mathcal Ev}\le\norm{\mathcal Pv}\le\norm{\mathcal Ev}$，$\sigma\norm{\mathcal E_1v}\le\norm{\mathcal P_1v}\le\norm{\mathcal E_1v}$。从而 $\norm v\le\sigma^{-1}\norm{\mathcal Pv}$，$\norm{\mathcal Pv}\le\sigma^{-1}\norm{\mathcal P_1v}$。
+\end{lemma}
+\begin{proof}
+设 $\lambda>0$ 是 $\mathcal X\mathcal Y$ 的特征值，$w=s^2\abs c^2\lambda$，$\phi=2\arg c$，则 $\mathcal P$ 的相应特征值为 $1+we^{\mathrm i\phi}$，其模不超过 $1+w$，且
+\[
+\abs{1+we^{\mathrm i\phi}}^2=(1+w)^2-4w\sin^2\tfrac\phi2\ge(1+w)^2\cos^2\tfrac\phi2=\sigma^2(1+w)^2,
+\]
+其中用到 $4w\le(1+w)^2$ 和 $\cos(\arg c)=\nu/\abs c$。$\mathcal P_1$ 的证明相同。最后，由 $\mathcal E\ge I$ 和 $s\le\tau$ 得 $\norm{\mathcal Pv}\le\norm{\mathcal Ev}\le\norm{\mathcal E_1v}\le\sigma^{-1}\norm{\mathcal P_1v}$。
+\end{proof}
+
+\begin{lemma}\label{lem:W}
+设 $\mathcal W=\mathcal H\mathcal E$，$0\le\theta\le\theta^*$。对任意 $z^1,\dots,z^{n+1}\in\mathring V_h$，
+\[
+\sum_{k=1}^n\Re\bigl(c\mathcal Hz^{k+1-\theta},\mathcal Pz^{k+1}\bigr)\ge-\frac{\theta\abs c}2\norm{\mathcal W^{1/2}z^1}^2 .
+\]
+\end{lemma}
+\begin{proof}
+在 $\mathcal X\mathcal Y$ 的特征值为 $\lambda$ 的特征向量上，把 $\mathcal P$ 移到内积的第一个变量，得到系数
+\[
+c\,\overline{(1+s^2c^2\lambda)}=c+s^2\abs c^2\lambda\,\bar c,
+\]
+这里用到 $c\bar c^2=\abs c^2\bar c$。它的实部等于 $\nu(1+s^2\abs c^2\lambda)$，模不超过 $\abs c(1+s^2\abs c^2\lambda)$。记 $a_k=\norm{\mathcal W^{1/2}z^k}$，由 Cauchy--Schwarz 不等式，
+\[
+\Re(c\mathcal Hz^{k+1-\theta},\mathcal Pz^{k+1})\ge\nu(1-\theta)a_{k+1}^2-\theta\abs c\,a_ka_{k+1}\ge\nu(1-\theta)a_{k+1}^2-\frac{\theta\abs c}2(a_k^2+a_{k+1}^2).
+\]
+对 $k$ 求和并利用 $\nu(1-\theta)\ge\theta\abs c$，与引理~\ref{lem:lam} 同理即得结论。
+\end{proof}
+
+记 $\varrho=\frac3{2\sigma}=\frac{3\abs c}{2\nu}$，$\hat L=\varrho L_N$。
+
+\begin{theorem}[ADI 格式的收敛性]\label{thm:adiconv}
+设 $u$ 满足上述光滑性假设，$0\le\theta\le\theta^*$，$u^k$ 是 \eqref{eq:b1}--\eqref{eq:b2} 取 $u^0=U^0$ 时的解，$e^k=U^k-u^k$。令
+\[
+\hat C=\frac{\varrho}{\sigma}\,\hat C_r\bigl(2\abs\Omega(16+5T)\bigr)^{1/2}e^{(12\hat L+2)T}.
+\]
+若 $\tau\le1$，$(12\hat L+2)\tau\le\frac12$，$\hat C(\tau^2+h^4)\le(h_xh_y)^{1/2}$，则
+\[
+\norm{e^k}\le\hat C(\tau^2+h^4),\qquad0\le k\le K.
+\]
+\end{theorem}
+\begin{proof}
+令 $z^k=\mathcal Se^k$，$y_k=\norm{\mathcal Pz^k}$。由引理~\ref{lem:P}，$\norm{e^k}\le\frac32\norm{z^k}\le\varrho y_k$。
+
+\emph{首步。}因 $e^0=0$，误差方程左乘 $\mathcal S^{-1}$ 并利用 \eqref{eq:tr}，得 $\tau^{-1}\mathcal P_1z^1+c\mathcal Hz^1=\mathcal S^{-1}\hat r^0$。与 $\mathcal P_1z^1$ 作内积并取实部。与引理~\ref{lem:W} 同理，$\Re(c\mathcal Hz^1,\mathcal P_1z^1)=\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2$，故
+\[
+\tfrac1\tau\norm{\mathcal P_1z^1}^2+\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2\le\tfrac32\norm{\hat r^0}\norm{\mathcal P_1z^1},
+\]
+于是 $\norm{\mathcal P_1z^1}\le\frac32\tau\norm{\hat r^0}$，$\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2\le\frac94\tau\norm{\hat r^0}^2$。由引理~\ref{lem:P} 和 $\mathcal E\le\mathcal E_1$，
+\begin{equation}\label{eq:adifirst}
+y_1\le\frac3{2\sigma}\tau\norm{\hat r^0},\qquad\nu\norm{\mathcal W^{1/2}z^1}^2\le\frac94\tau\norm{\hat r^0}^2 .
+\end{equation}
+
+\emph{归纳。}设结论对 $0\le k\le n$ 成立，其中 $1\le n\le K-1$。与定理~\ref{thm:conv} 的证明相同，$\norm{e^k}_\infty\le1$，Lipschitz 常数 $L_N$ 适用。误差方程左乘 $\mathcal S^{-1}$ 得
+\[
+\mathcal P\Dt z^{k+1}+c\mathcal Hz^{k+1-\theta}=\mathcal Sq^k+\mathcal S^{-1}\hat r^k,\qquad1\le k\le n,
+\]
+其中 $q^k$ 同定理~\ref{thm:conv} 的证明，且 $\norm{q^k}\le L_N(2\norm{e^k}+\norm{e^{k-1}})\le\hat L(2y_k+y_{k-1})$。在引理~\ref{lem:bdf} 中取 $\mathcal B=I$、$v^k=\mathcal Pz^k$，得 $\Re(\mathcal P\Dt z^{k+1},\mathcal Pz^{k+1})\ge\frac1{4\tau}(G^{k+1}-G^k)$，其中
+\[
+G^{k+1}=(1-\theta)\bigl(\norm{\mathcal Pz^{k+1}}^2+\norm{\mathcal P(2z^{k+1}-z^k)}^2\bigr)+\theta\bigl(\norm{\mathcal Pz^{k+1}}^2+\norm{\mathcal Pz^k}^2\bigr)\ge y_{k+1}^2,
+\]
+与 $\mathcal Pz^{k+1}$ 作内积并取实部，乘以 $4\tau$，对 $k=1,\dots,n$ 求和，并利用引理~\ref{lem:W}：
+\begin{equation}\label{eq:adien}
+y_{n+1}^2\le G^{n+1}\le G^1+2\theta\abs c\tau\norm{\mathcal W^{1/2}z^1}^2+4\tau\sum_{k=1}^n\Bigl[\hat L(2y_k+y_{k-1})+\tfrac32\norm{\hat r^k}\Bigr]y_{k+1}.
+\end{equation}
+由 Young 不等式和 $y_0=0$，
+\[
+y_{n+1}^2\le B+(12\hat L+2)\tau\sum_{k=1}^{n+1}y_k^2,\qquad B=G^1+2\theta\abs c\tau\norm{\mathcal W^{1/2}z^1}^2+\tfrac92\tau\sum_{k=1}^{K-1}\norm{\hat r^k}^2 .
+\]
+因 $(12\hat L+2)\tau\le\frac12$，有 $y_{n+1}^2\le2B+2(12\hat L+2)\tau\sum_{k=1}^ny_k^2$。由归纳的前几步，把 $n$ 换成更小的下标时该式也成立。
+
+下面估计 $B$。因 $z^0=0$，$G^1\le5y_1^2\le\frac{45}{4\sigma^2}\tau^2\norm{\hat r^0}^2$。由 $\theta\abs c\le\nu$ 和 \eqref{eq:adifirst}，$B$ 的第二项不超过 $\frac92\tau^2\norm{\hat r^0}^2$。结合 \eqref{eq:rhat} 和 $\tau(\tau+h^4)\le\tau^2+h^4$，
+\[
+B\le\frac{\abs\Omega\hat C_r^2}{\sigma^2}\Bigl(\frac{63}4+\frac{9T}2\Bigr)(\tau^2+h^4)^2\le\frac{\abs\Omega\hat C_r^2}{\sigma^2}(16+5T)(\tau^2+h^4)^2 .
+\]
+又 $y_1^2\le G^1\le2B$。由引理~\ref{lem:gron}，$y_{n+1}^2\le2Be^{2(12\hat L+2)T}$，于是 $\norm{e^{n+1}}\le\varrho y_{n+1}\le\hat C(\tau^2+h^4)$。$k=1$ 的情形由 $y_1^2\le2B$ 得到。
+\end{proof}
+
+再考虑关于初值的稳定性。设 $v^k$ 是初值为 $u^0+\phi$ 的 ADI 解，$\chi^k=v^k-u^k$，并定义
+\[
+\norm\phi_*=\norm{\mathcal E_1\mathcal S\phi}\le\norm\phi+\tfrac32\tau^2\abs c^2\norm{\delta_x^\alpha\delta_y^\beta\phi}.
+\]
+
+\begin{theorem}[ADI 格式的稳定性]\label{thm:adistab}
+设定理~\ref{thm:adiconv} 的条件成立，其中 $L_N$ 换为定理~\ref{thm:stab} 中的 $L_N'$。存在与 $h$、$\tau$、$\phi$ 无关的常数 $\tau_0>0$ 和 $\hat C_s$，当 $\tau\le\tau_0$ 且 $\hat C_s\norm\phi_*\le(h_xh_y)^{1/2}$ 时，$\norm{\chi^k}\le\hat C_s\norm\phi_*$，$0\le k\le K$。
+\end{theorem}
+\begin{proof}
+令 $z^k=\mathcal S\chi^k$，$y_k=\norm{\mathcal Pz^k}$，$a_k=\norm{\mathcal P_1z^k}$（$k=0,1$），$\hat L'=\varrho L_N'$。由引理~\ref{lem:P}，$a_0\le\norm\phi_*$，$y_k\le\sigma^{-1}a_k$，$\norm\phi\le\varrho a_0$。首步为 $\tau^{-1}\mathcal P_1(z^1-z^0)+c\mathcal Hz^1=\mathcal Sq^0$，其中 $\norm{q^0}\le\hat L'a_0$。与 $\mathcal P_1z^1$ 作内积得
+\[
+a_1^2+2\tau\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2\le a_0^2+2\tau\hat L'a_0a_1\le a_0^2+\tau\hat L'(a_0^2+a_1^2).
+\]
+当 $\tau\hat L'\le\frac13$ 时，$a_1^2\le2a_0^2$，$2\tau\nu\norm{\mathcal W^{1/2}z^1}^2\le2a_0^2$，从而 $G^1\le9y_1^2+2y_0^2\le20\sigma^{-2}a_0^2$。其余步骤与 \eqref{eq:adien} 相同（$\hat r^k=0$），只多出一项 $2\tau\hat L'y_0^2\le\sigma^{-2}a_0^2$。因此 $B\le23\sigma^{-2}a_0^2$，再由引理~\ref{lem:gron} 和 $\norm{\chi^k}\le\varrho y_k$ 得到结论。归纳中 $\norm{\chi^k}_\infty\le1$ 由关于 $\norm\phi_*$ 的条件保证。
+\end{proof}
+
+\begin{remark}
+ADI 格式对 $\theta$ 的限制与不分裂格式相同。分裂的代价是：需要额外的混合光滑性 $C_Q$，常数中出现 $\abs c/\nu$ 的幂，初值扰动要用较强的范数 $\norm\cdot_*$ 度量。若 $h_x$、$h_y$ 与 $h$ 同阶且 $\tau^2\le Ch^{\alpha+\beta}$，则 $\norm\cdot_*$ 与 $\norm\cdot$ 等价。
+\end{remark}
 
 \subsection{Gohberg--Semencul 直接解法}
 用矩阵 $U\in\mathbb{C}^{(M_1-1)\times(M_2-1)}$ 存放 $u_{ij}$，则 \eqref{eq:adi} 即 $T_x\Psi T_y=R$，其中 $T_x=A_x-\mu B_x$，$T_y=A_y-\mu B_y$，$B_x$ 为 $\delta_x^\alpha$ 对应的对称 Toeplitz 矩阵。$T_x$ 和 $T_y$ 都是稠密的复对称（非 Hermite）Toeplitz 矩阵，且与 $k$ 无关。
@@ -295,7 +427,7 @@ T^{-1}=\frac{1}{x_1}\Bigl(L(x)L(x)^{\top}-L(w)L(w)^{\top}\Bigr).
 
 \section{数值实验}\label{sec:num}
 
-所有计算均在 Intel Xeon Gold 6530 处理器上用 Python 3（NumPy、SciPy）完成，代码见文末“数据可用性”。除非另作说明，均使用 ADI 方法 \eqref{eq:adi} 配合 Gohberg--Semencul 解法，误差记为 $E=\max_{0\le k\le K}\norm{U^k-u^k}$。
+所有计算均在 Intel Xeon Gold 6530 处理器上用 Python 3（NumPy、SciPy）完成，代码见文末“数据可用性”。除非另作说明，均使用 ADI 方法 \eqref{eq:adi1}、\eqref{eq:adi} 配合 Gohberg--Semencul 解法，误差记为 $E=\max_{0\le k\le K}\norm{U^k-u^k}$。
 
 \subsection{算例 1：构造解}
 取 $\Omega=(-1,1)^2$，$T=1$，$\nu=\eta=\kappa=1$，$\zeta=2$，$\gamma=3$，
@@ -402,9 +534,9 @@ $M$ & 不分裂 + GMRES & ADI + LU & ADI + COCG & ADI + GS & LU / GS\\
 \end{figure}
 
 \section{结论}\label{sec:concl}
-本文提出并分析了二维空间分数阶复 Ginzburg--Landau 方程的线性化四阶紧致 BDF2-$\theta$ 格式。借助 BDF2-$\theta$ 的能量恒等式和复扩散系数的估计，我们在 $0\le\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$ 时证明了稳定性和 $O(\tau^2+h^4)$ 阶收敛。多步紧致 ADI 分裂配合 Gohberg--Semencul 直接解法，每步计算量为 $O(M^2\log M)$，每个算子存储量为 $O(M)$。数值实验验证了理论收敛阶，表明 $\theta>0$ 能减小时间误差常数，并展示了分数阶对 Benjamin--Feir 斑图的影响。
+本文提出并分析了二维空间分数阶复 Ginzburg--Landau 方程的线性化四阶紧致 BDF2-$\theta$ 格式。借助 BDF2-$\theta$ 的能量恒等式和复扩散系数的估计，我们在 $0\le\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$ 时证明了稳定性和 $O(\tau^2+h^4)$ 阶收敛。在对 $\theta$ 的相同条件下，实际计算所用的多步紧致 ADI 格式也有同样的结论。该格式配合 Gohberg--Semencul 直接解法，每步计算量为 $O(M^2\log M)$，每个算子存储量为 $O(M)$。数值实验验证了理论收敛阶，表明 $\theta>0$ 能减小时间误差常数，并展示了分数阶对 Benjamin--Feir 斑图的影响。
 
-仍有两个问题有待解决：复系数 $\mu$ 下 ADI 分裂格式的稳定性证明，以及能否去掉对 $\theta$ 的限制。自然的推广包括变时间步长，以及保持离散能量守恒或耗散的空间离散。
+能否去掉对 $\theta$ 的限制仍有待解决。自然的推广包括变时间步长，以及保持离散能量守恒或耗散的空间离散。
 
 \section*{数据可用性}
 复现本文结果所需的代码和数据见 \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}。

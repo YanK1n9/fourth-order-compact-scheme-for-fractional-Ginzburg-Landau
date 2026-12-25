@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-We study a linearized finite difference method for the two-dimensional complex Ginzburg--Landau equation with Riesz space-fractional derivatives of orders $1<\alpha,\beta\le 2$. Time is discretized by the two-step BDF2-$\theta$ family, which contains the standard BDF2 method ($\theta=0$); the cubic term is linearized by extrapolation and space is discretized by fractional centered differences combined with a fourth-order compact operator. We prove unique solvability, stability with respect to the initial data and convergence of order $O(\tau^2+h^4)$ in the discrete $L^2$ norm. The analysis is based on a new energy identity for the BDF2-$\theta$ operator, and it treats the complex diffusion coefficient $\nu+\mathrm{i}\eta$ explicitly, which leads to the sufficient condition $\theta\le \nu/(\nu+\abs{\nu+\mathrm{i}\eta})$. For an efficient implementation we use a multistep compact ADI factorization. Each one-dimensional system is a dense complex symmetric Toeplitz system, which we solve directly with the Gohberg--Semencul formula: after a single Levinson recursion, a solve costs six FFTs, so one time step costs $O(M^2\log M)$ operations and the operators need $O(M)$ memory. Numerical experiments measure the spatial and temporal orders separately and confirm $4$ and $2$. Larger $\theta$ reduces the time error constant by up to $36\%$. On a single core the fast solver is up to $2.5$ times faster than dense LU factorization for $M=4095$ unknowns per direction. A Benjamin--Feir unstable example shows how the fractional order changes the cellular patterns. We also point out that the compact operator must be applied to the source term including its boundary values: dropping them reduces the observed spatial order to below two.
+We study a linearized finite difference method for the two-dimensional complex Ginzburg--Landau equation with Riesz space-fractional derivatives of orders $1<\alpha,\beta\le 2$. Time is discretized by the two-step BDF2-$\theta$ family, which contains the standard BDF2 method ($\theta=0$); the cubic term is linearized by extrapolation and space is discretized by fractional centered differences combined with a fourth-order compact operator. We prove unique solvability, stability with respect to the initial data and convergence of order $O(\tau^2+h^4)$ in the discrete $L^2$ norm. The analysis is based on a new energy identity for the BDF2-$\theta$ operator, and it treats the complex diffusion coefficient $\nu+\mathrm{i}\eta$ explicitly, which leads to the sufficient condition $\theta\le \nu/(\nu+\abs{\nu+\mathrm{i}\eta})$. For an efficient implementation we use a multistep compact ADI factorization, and we prove that the resulting ADI scheme is stable and convergent of the same order under the same condition on $\theta$. Each one-dimensional system is a dense complex symmetric Toeplitz system, which we solve directly with the Gohberg--Semencul formula: after a single Levinson recursion, a solve costs six FFTs, so one time step costs $O(M^2\log M)$ operations and the operators need $O(M)$ memory. Numerical experiments measure the spatial and temporal orders separately and confirm $4$ and $2$. Larger $\theta$ reduces the time error constant by up to $36\%$. On a single core the fast solver is up to $2.5$ times faster than dense LU factorization for $M=4095$ unknowns per direction. A Benjamin--Feir unstable example shows how the fractional order changes the cellular patterns. We also point out that the compact operator must be applied to the source term including its boundary values: dropping them reduces the observed spatial order to below two.
 
 \medskip\noindent\textbf{Keywords:} space-fractional Ginzburg--Landau equation; BDF2-$\theta$ method; compact finite difference; ADI method; Gohberg--Semencul formula; convergence
 
@@ -46,12 +46,12 @@ Numerical methods for the one-dimensional fractional CGL equation include implic
 The BDF2-$\theta$ method is a one-parameter family of second-order two-step formulas that approximates the time derivative at the shifted point $t_{k+1-\theta}$; $\theta=0$ is BDF2. It has been combined with compact schemes for fractional reaction--diffusion systems such as the Gray--Scott model \cite{CLLG2023}. This paper extends the approach of \cite{ZLPR2020,CLLG2023} in four directions.
 \begin{enumerate}
 \item We formulate a linearized compact BDF2-$\theta$ scheme for the two-dimensional fractional CGL equation and prove stability and convergence of order $O(\tau^2+h^4)$. The proofs rest on a short energy identity for BDF2-$\theta$ (Lemma~\ref{lem:bdf}) and on an estimate that handles the complex coefficient $\nu+\mathrm{i}\eta$ in front of the fractional operator (Lemma~\ref{lem:lam}). For real coefficients the latter is the positivity result used in \cite{CLLG2023}; for complex coefficients it requires $\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$.
-\item We show that the multistep compact ADI factorization differs from the unsplit scheme by an $O(\tau^2)$ term and that every factor is nonsingular.
+\item We show that the multistep compact ADI factorization differs from the unsplit scheme by an $O(\tau^2)$ term and that every factor is nonsingular, and we prove stability and convergence of the ADI scheme itself (Theorems~\ref{thm:adiconv} and~\ref{thm:adistab}). The perturbation term has a complex coefficient; a symmetrizing transformation and a suitable test function show that the condition on $\theta$ does not change.
 \item We solve the one-dimensional complex symmetric Toeplitz systems of the ADI method directly with the Gohberg--Semencul formula \cite{GS1972}. The cost is $O(M^2\log M)$ per time step and $O(M)$ memory per operator, with no iteration and no preconditioner.
 \item We report numerical experiments that measure the spatial and temporal orders separately, quantify the effect of $\theta$, compare solvers in wall-clock time and illustrate the fractional dynamics with a Benjamin--Feir unstable example. We also identify a pitfall in the implementation of compact schemes with a source term (Remark~\ref{rem:boundary}).
 \end{enumerate}
 
-The paper is organized as follows. Section~\ref{sec:prelim} introduces notation and auxiliary lemmas. Section~\ref{sec:scheme} derives the scheme and Section~\ref{sec:analysis} analyzes it. Section~\ref{sec:adi} presents the ADI factorization and the fast solver. Section~\ref{sec:num} reports numerical results, and Section~\ref{sec:concl} concludes.
+The paper is organized as follows. Section~\ref{sec:prelim} introduces notation and auxiliary lemmas. Section~\ref{sec:scheme} derives the scheme and Section~\ref{sec:analysis} analyzes it. Section~\ref{sec:adi} presents the ADI factorization, its stability and convergence, and the fast solver. Section~\ref{sec:num} reports numerical results, and Section~\ref{sec:concl} concludes.
 
 \section{Preliminaries}\label{sec:prelim}
 
@@ -278,7 +278,139 @@ Since $(A_x^\alpha-\mu\delta_x^\alpha)(A_y^\beta-\mu\delta_y^\beta)=\Ah-\mu\Lamb
 \begin{equation}\label{eq:adi}
 (A_x^\alpha-\mu\delta_x^\alpha)\psi^*=R^k,\qquad(A_y^\beta-\mu\delta_y^\beta)\psi=\psi^*,\qquad u^{k+1}=\frac{\tau}{w_0}\psi+\hat u^k .
 \end{equation}
-Thus the ADI scheme is \eqref{eq:s2} with the extra term $\mu^2\delta_x^\alpha\delta_y^\beta\Dt u^{k+1}$ on the left. For a smooth exact solution $\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}$ is bounded (it approximates $\partial_x^\alpha\partial_y^\beta\partial_tu$), so this term is $O(\tau^2)$ and the ADI scheme has the same consistency order $O(\tau^2+h^4)$. Each factor is nonsingular because $\Re\bigl((A_x^\alpha-\mu\delta_x^\alpha)v,v\bigr)\ge\frac23\norm v^2$ ($\Re\mu\ge0$ and $-\delta_x^\alpha$ is positive definite). A complete stability proof for the factorized scheme with complex $\mu$ is not given here. The numerical results below show that the ADI solution converges with the predicted orders.
+Thus the ADI scheme is \eqref{eq:s2} with the extra term $\mu^2\delta_x^\alpha\delta_y^\beta\Dt u^{k+1}$ on the left. For a smooth exact solution $\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}$ is bounded (it approximates $\partial_x^\alpha\partial_y^\beta\partial_tu$), so this term is $O(\tau^2)$ and the ADI scheme has the same consistency order $O(\tau^2+h^4)$. The first step \eqref{eq:s1} is factorized in the same way:
+\begin{equation}\label{eq:adi1}
+(A_x^\alpha-\tau c\delta_x^\alpha)\psi^*=c\Lambda_hu^0+\Ah N(u^0)+\Ah F^1,\qquad(A_y^\beta-\tau c\delta_y^\beta)\psi=\psi^*,\qquad u^1=u^0+\tau\psi .
+\end{equation}
+Each factor is nonsingular because $\Re\bigl((A_x^\alpha-\mu\delta_x^\alpha)v,v\bigr)\ge\frac23\norm v^2$ ($\Re\mu\ge0$ and $-\delta_x^\alpha$ is positive definite), so the ADI scheme is uniquely solvable.
+
+\subsection{Stability and convergence of the ADI scheme}\label{sec:adian}
+The theorems of Section~\ref{sec:analysis} concern the unsplit scheme. We now prove the corresponding results for the ADI scheme \eqref{eq:adi1}, \eqref{eq:adi}, which is the one used in the computations. Let $s=\frac{2\tau(1-\theta)}{3-2\theta}$, so that $\mu=sc$ and $0<s\le\tau$. Eliminating $\psi$ and $\psi^*$ gives
+\begin{align}
+&(\Ah+\tau^2c^2\delta_x^\alpha\delta_y^\beta)\frac{u^1-u^0}{\tau}+c\Lh u^1=\Ah N(u^0)+\Ah F^1,\label{eq:b1}\\
+&(\Ah+\mu^2\delta_x^\alpha\delta_y^\beta)\Dt u^{k+1}+c\Lh u^{k+1-\theta}=\Ah\bigl[(1-\theta)N(\tilde u^{k+1})+\theta N(u^k)\bigr]\notag\\
+&\hspace{9.5em}+(1-\theta)\Ah F^{k+1}+\theta\Ah F^k,\qquad1\le k\le K-1.\label{eq:b2}
+\end{align}
+In addition to the smoothness required in Theorem~\ref{thm:conv} we assume $\abs{\delta_x^\alpha\delta_y^\beta\partial_tu}\le C_Q$ with $C_Q$ independent of $h$ and $\tau$. Since
+\[
+\Dt U^{k+1}=\frac{3-2\theta}{2}\,\frac{U^{k+1}-U^k}{\tau}-\frac{1-2\theta}{2}\,\frac{U^k-U^{k-1}}{\tau},
+\]
+we have $\abs{\delta_x^\alpha\delta_y^\beta\Dt U^{k+1}}\le2C_Q$. The exact solution therefore satisfies \eqref{eq:b1} and \eqref{eq:b2} with residuals $\hat r^0$ and $\hat r^k$ such that
+\begin{equation}\label{eq:rhat}
+\abs{\hat r^0}\le\hat C_r(\tau+h^4),\qquad\abs{\hat r^k}\le\hat C_r(\tau^2+h^4)\ (k\ge1),\qquad\hat C_r=C_r+\abs c^2C_Q .
+\end{equation}
+
+The factor $\mu^2$ is complex, so $\Ah+\mu^2\delta_x^\alpha\delta_y^\beta$ does not define a norm and the inner product with $e^{k+1}$ is not suitable. We first transform the scheme. Let
+\[
+\mathcal S=(A_x^\alpha)^{1/2}(A_y^\beta)^{1/2},\quad\mathcal X=(A_x^\alpha)^{-1/2}(-\delta_x^\alpha)(A_x^\alpha)^{-1/2},\quad\mathcal Y=(A_y^\beta)^{-1/2}(-\delta_y^\beta)(A_y^\beta)^{-1/2}.
+\]
+The operators $\mathcal X$ and $\mathcal Y$ are symmetric positive definite and act in different directions. Hence they commute and can be diagonalized simultaneously by a unitary transformation, and
+\begin{equation}\label{eq:tr}
+\Ah=\mathcal S^2,\qquad\Lh=\mathcal S\mathcal H\mathcal S,\quad\mathcal H=\mathcal X+\mathcal Y,\qquad\delta_x^\alpha\delta_y^\beta=\mathcal S\mathcal X\mathcal Y\mathcal S .
+\end{equation}
+By the bounds in the proof of Lemma~\ref{lem:ops}, $\frac23\norm v\le\norm{\mathcal Sv}\le\norm v$ and $\norm{\mathcal S^{-1}v}\le\frac32\norm v$. Define
+\[
+\mathcal P=I+s^2c^2\mathcal X\mathcal Y,\quad\mathcal P_1=I+\tau^2c^2\mathcal X\mathcal Y,\quad\mathcal E=I+s^2\abs c^2\mathcal X\mathcal Y,\quad\mathcal E_1=I+\tau^2\abs c^2\mathcal X\mathcal Y,\quad\sigma=\frac{\nu}{\abs c}\in(0,1].
+\]
+All these operators commute with each other and with $\mathcal H$; $\mathcal E$ and $\mathcal E_1$ are symmetric positive definite.
+
+\begin{lemma}\label{lem:P}
+For every $v\in\mathring V_h$, $\sigma\norm{\mathcal Ev}\le\norm{\mathcal Pv}\le\norm{\mathcal Ev}$ and $\sigma\norm{\mathcal E_1v}\le\norm{\mathcal P_1v}\le\norm{\mathcal E_1v}$. Consequently $\norm v\le\sigma^{-1}\norm{\mathcal Pv}$ and $\norm{\mathcal Pv}\le\sigma^{-1}\norm{\mathcal P_1v}$.
+\end{lemma}
+\begin{proof}
+Let $\lambda>0$ be an eigenvalue of $\mathcal X\mathcal Y$, $w=s^2\abs c^2\lambda$ and $\phi=2\arg c$. The corresponding eigenvalue of $\mathcal P$ is $1+we^{\mathrm i\phi}$. Its modulus is at most $1+w$, and
+\[
+\abs{1+we^{\mathrm i\phi}}^2=(1+w)^2-4w\sin^2\tfrac\phi2\ge(1+w)^2\cos^2\tfrac\phi2=\sigma^2(1+w)^2,
+\]
+because $4w\le(1+w)^2$ and $\cos(\arg c)=\nu/\abs c$. The proof for $\mathcal P_1$ is the same. Finally $\mathcal E\ge I$, and $s\le\tau$ gives $\norm{\mathcal Pv}\le\norm{\mathcal Ev}\le\norm{\mathcal E_1v}\le\sigma^{-1}\norm{\mathcal P_1v}$.
+\end{proof}
+
+\begin{lemma}\label{lem:W}
+Let $\mathcal W=\mathcal H\mathcal E$ and $0\le\theta\le\theta^*$. For any $z^1,\dots,z^{n+1}\in\mathring V_h$,
+\[
+\sum_{k=1}^n\Re\bigl(c\mathcal Hz^{k+1-\theta},\mathcal Pz^{k+1}\bigr)\ge-\frac{\theta\abs c}2\norm{\mathcal W^{1/2}z^1}^2 .
+\]
+\end{lemma}
+\begin{proof}
+On an eigenvector of $\mathcal X\mathcal Y$ with eigenvalue $\lambda$, moving $\mathcal P$ to the first argument of the inner product produces the coefficient
+\[
+c\,\overline{(1+s^2c^2\lambda)}=c+s^2\abs c^2\lambda\,\bar c,
+\]
+since $c\bar c^2=\abs c^2\bar c$. Its real part equals $\nu(1+s^2\abs c^2\lambda)$ and its modulus is at most $\abs c(1+s^2\abs c^2\lambda)$. With $a_k=\norm{\mathcal W^{1/2}z^k}$ the Cauchy--Schwarz inequality yields
+\[
+\Re(c\mathcal Hz^{k+1-\theta},\mathcal Pz^{k+1})\ge\nu(1-\theta)a_{k+1}^2-\theta\abs c\,a_ka_{k+1}\ge\nu(1-\theta)a_{k+1}^2-\frac{\theta\abs c}2(a_k^2+a_{k+1}^2).
+\]
+Summation over $k$ and $\nu(1-\theta)\ge\theta\abs c$ give the claim, as in Lemma~\ref{lem:lam}.
+\end{proof}
+
+Let $\varrho=\frac3{2\sigma}=\frac{3\abs c}{2\nu}$ and $\hat L=\varrho L_N$.
+
+\begin{theorem}[Convergence of the ADI scheme]\label{thm:adiconv}
+Let $u$ satisfy the above smoothness assumptions, let $0\le\theta\le\theta^*$, let $u^k$ be the solution of \eqref{eq:b1}--\eqref{eq:b2} with $u^0=U^0$, and let $e^k=U^k-u^k$. Let
+\[
+\hat C=\frac{\varrho}{\sigma}\,\hat C_r\bigl(2\abs\Omega(16+5T)\bigr)^{1/2}e^{(12\hat L+2)T}.
+\]
+If $\tau\le1$, $(12\hat L+2)\tau\le\frac12$ and $\hat C(\tau^2+h^4)\le(h_xh_y)^{1/2}$, then
+\[
+\norm{e^k}\le\hat C(\tau^2+h^4),\qquad0\le k\le K.
+\]
+\end{theorem}
+\begin{proof}
+Let $z^k=\mathcal Se^k$ and $y_k=\norm{\mathcal Pz^k}$. By Lemma~\ref{lem:P}, $\norm{e^k}\le\frac32\norm{z^k}\le\varrho y_k$.
+
+\emph{First step.} Since $e^0=0$, applying $\mathcal S^{-1}$ to the error equation and using \eqref{eq:tr} gives $\tau^{-1}\mathcal P_1z^1+c\mathcal Hz^1=\mathcal S^{-1}\hat r^0$. We take the inner product with $\mathcal P_1z^1$ and the real part. As in Lemma~\ref{lem:W}, $\Re(c\mathcal Hz^1,\mathcal P_1z^1)=\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2$, so
+\[
+\tfrac1\tau\norm{\mathcal P_1z^1}^2+\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2\le\tfrac32\norm{\hat r^0}\norm{\mathcal P_1z^1},
+\]
+hence $\norm{\mathcal P_1z^1}\le\frac32\tau\norm{\hat r^0}$ and $\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2\le\frac94\tau\norm{\hat r^0}^2$. By Lemma~\ref{lem:P} and $\mathcal E\le\mathcal E_1$,
+\begin{equation}\label{eq:adifirst}
+y_1\le\frac3{2\sigma}\tau\norm{\hat r^0},\qquad\nu\norm{\mathcal W^{1/2}z^1}^2\le\frac94\tau\norm{\hat r^0}^2 .
+\end{equation}
+
+\emph{Induction.} Assume the bound for $0\le k\le n$, where $1\le n\le K-1$. As in the proof of Theorem~\ref{thm:conv}, $\norm{e^k}_\infty\le1$ and the Lipschitz constant $L_N$ applies. The error equation multiplied by $\mathcal S^{-1}$ is
+\[
+\mathcal P\Dt z^{k+1}+c\mathcal Hz^{k+1-\theta}=\mathcal Sq^k+\mathcal S^{-1}\hat r^k,\qquad1\le k\le n,
+\]
+with $q^k$ as in the proof of Theorem~\ref{thm:conv} and $\norm{q^k}\le L_N(2\norm{e^k}+\norm{e^{k-1}})\le\hat L(2y_k+y_{k-1})$. Lemma~\ref{lem:bdf} with $\mathcal B=I$ and $v^k=\mathcal Pz^k$ gives $\Re(\mathcal P\Dt z^{k+1},\mathcal Pz^{k+1})\ge\frac1{4\tau}(G^{k+1}-G^k)$ with
+\[
+G^{k+1}=(1-\theta)\bigl(\norm{\mathcal Pz^{k+1}}^2+\norm{\mathcal P(2z^{k+1}-z^k)}^2\bigr)+\theta\bigl(\norm{\mathcal Pz^{k+1}}^2+\norm{\mathcal Pz^k}^2\bigr)\ge y_{k+1}^2,
+\]
+We take the inner product with $\mathcal Pz^{k+1}$ and the real part, multiply by $4\tau$, sum over $k=1,\dots,n$ and use Lemma~\ref{lem:W}:
+\begin{equation}\label{eq:adien}
+y_{n+1}^2\le G^{n+1}\le G^1+2\theta\abs c\tau\norm{\mathcal W^{1/2}z^1}^2+4\tau\sum_{k=1}^n\Bigl[\hat L(2y_k+y_{k-1})+\tfrac32\norm{\hat r^k}\Bigr]y_{k+1}.
+\end{equation}
+Young's inequality and $y_0=0$ give
+\[
+y_{n+1}^2\le B+(12\hat L+2)\tau\sum_{k=1}^{n+1}y_k^2,\qquad B=G^1+2\theta\abs c\tau\norm{\mathcal W^{1/2}z^1}^2+\tfrac92\tau\sum_{k=1}^{K-1}\norm{\hat r^k}^2 .
+\]
+Since $(12\hat L+2)\tau\le\frac12$, it follows that $y_{n+1}^2\le2B+2(12\hat L+2)\tau\sum_{k=1}^ny_k^2$. The same inequality holds with $n$ replaced by any smaller index, by the previous induction steps.
+
+It remains to bound $B$. Since $z^0=0$, $G^1\le5y_1^2\le\frac{45}{4\sigma^2}\tau^2\norm{\hat r^0}^2$. By $\theta\abs c\le\nu$ and \eqref{eq:adifirst} the second term of $B$ is at most $\frac92\tau^2\norm{\hat r^0}^2$. With \eqref{eq:rhat} and $\tau(\tau+h^4)\le\tau^2+h^4$,
+\[
+B\le\frac{\abs\Omega\hat C_r^2}{\sigma^2}\Bigl(\frac{63}4+\frac{9T}2\Bigr)(\tau^2+h^4)^2\le\frac{\abs\Omega\hat C_r^2}{\sigma^2}(16+5T)(\tau^2+h^4)^2 .
+\]
+Also $y_1^2\le G^1\le2B$. Lemma~\ref{lem:gron} gives $y_{n+1}^2\le2Be^{2(12\hat L+2)T}$, and $\norm{e^{n+1}}\le\varrho y_{n+1}\le\hat C(\tau^2+h^4)$. The case $k=1$ follows from $y_1^2\le2B$.
+\end{proof}
+
+For the stability with respect to the initial data, let $v^k$ be the ADI solution with initial value $u^0+\phi$, let $\chi^k=v^k-u^k$, and define
+\[
+\norm\phi_*=\norm{\mathcal E_1\mathcal S\phi}\le\norm\phi+\tfrac32\tau^2\abs c^2\norm{\delta_x^\alpha\delta_y^\beta\phi}.
+\]
+
+\begin{theorem}[Stability of the ADI scheme]\label{thm:adistab}
+Let the assumptions of Theorem~\ref{thm:adiconv} hold with $L_N$ replaced by the constant $L_N'$ of Theorem~\ref{thm:stab}. There are constants $\tau_0>0$ and $\hat C_s$, independent of $h$, $\tau$ and $\phi$, such that if $\tau\le\tau_0$ and $\hat C_s\norm\phi_*\le(h_xh_y)^{1/2}$, then $\norm{\chi^k}\le\hat C_s\norm\phi_*$ for $0\le k\le K$.
+\end{theorem}
+\begin{proof}
+Let $z^k=\mathcal S\chi^k$, $y_k=\norm{\mathcal Pz^k}$, $a_k=\norm{\mathcal P_1z^k}$ for $k=0,1$, and $\hat L'=\varrho L_N'$. Lemma~\ref{lem:P} gives $a_0\le\norm\phi_*$, $y_k\le\sigma^{-1}a_k$ and $\norm\phi\le\varrho a_0$. The first step reads $\tau^{-1}\mathcal P_1(z^1-z^0)+c\mathcal Hz^1=\mathcal Sq^0$ with $\norm{q^0}\le\hat L'a_0$. The inner product with $\mathcal P_1z^1$ gives
+\[
+a_1^2+2\tau\nu\norm{(\mathcal H\mathcal E_1)^{1/2}z^1}^2\le a_0^2+2\tau\hat L'a_0a_1\le a_0^2+\tau\hat L'(a_0^2+a_1^2).
+\]
+For $\tau\hat L'\le\frac13$ we get $a_1^2\le2a_0^2$ and $2\tau\nu\norm{\mathcal W^{1/2}z^1}^2\le2a_0^2$, and hence $G^1\le9y_1^2+2y_0^2\le20\sigma^{-2}a_0^2$. The rest follows \eqref{eq:adien} with $\hat r^k=0$; the only additional term is $2\tau\hat L'y_0^2\le\sigma^{-2}a_0^2$. Thus $B\le23\sigma^{-2}a_0^2$, and Lemma~\ref{lem:gron} together with $\norm{\chi^k}\le\varrho y_k$ gives the result. The condition on $\norm\phi_*$ ensures $\norm{\chi^k}_\infty\le1$ in the induction.
+\end{proof}
+
+\begin{remark}
+The restriction on $\theta$ is the same as for the unsplit scheme. The price of the splitting is the additional mixed smoothness $C_Q$, powers of $\abs c/\nu$ in the constants, and the stronger norm $\norm\cdot_*$ for the initial perturbation. If $h_x$ and $h_y$ are comparable to $h$ and $\tau^2\le Ch^{\alpha+\beta}$, then $\norm\cdot_*$ is equivalent to $\norm\cdot$.
+\end{remark}
 
 \subsection{Gohberg--Semencul direct solver}
 In matrix form, with $U\in\mathbb{C}^{(M_1-1)\times(M_2-1)}$ storing $u_{ij}$, \eqref{eq:adi} reads $T_x\Psi T_y=R$ with $T_x=A_x-\mu B_x$, $T_y=A_y-\mu B_y$. Here $B_x$ is the symmetric Toeplitz matrix of $\delta_x^\alpha$. Both $T_x$ and $T_y$ are dense complex symmetric (not Hermitian) Toeplitz matrices, and they do not depend on $k$.
@@ -295,7 +427,7 @@ As an alternative we also implemented a preconditioned conjugate orthogonal conj
 
 \section{Numerical experiments}\label{sec:num}
 
-All computations use Python 3 with NumPy and SciPy on an Intel Xeon Gold 6530 processor; the code is available at \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}. Unless stated otherwise, the ADI method \eqref{eq:adi} with the Gohberg--Semencul solver is used, and $E=\max_{0\le k\le K}\norm{U^k-u^k}$.
+All computations use Python 3 with NumPy and SciPy on an Intel Xeon Gold 6530 processor; the code is available at \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}. Unless stated otherwise, the ADI method \eqref{eq:adi1}, \eqref{eq:adi} with the Gohberg--Semencul solver is used, and $E=\max_{0\le k\le K}\norm{U^k-u^k}$.
 
 \subsection{Example 1: manufactured solution}
 Let $\Omega=(-1,1)^2$, $T=1$, $\nu=\eta=\kappa=1$, $\zeta=2$, $\gamma=3$, and
@@ -402,9 +534,9 @@ We solve \eqref{eq:cgl} with $f=0$, $\nu=1$, $\eta=2$, $\kappa=1$, $\zeta=-1.2$,
 \end{figure}
 
 \section{Conclusions}\label{sec:concl}
-We have presented and analyzed a linearized fourth-order compact BDF2-$\theta$ scheme for the two-dimensional space-fractional complex Ginzburg--Landau equation. An energy identity for BDF2-$\theta$ and an estimate for the complex diffusion coefficient yield stability and convergence of order $O(\tau^2+h^4)$ for $0\le\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$. The multistep compact ADI factorization, combined with a Gohberg--Semencul direct solver, costs $O(M^2\log M)$ per step with $O(M)$ memory per operator. The experiments confirm the predicted orders, show that $\theta>0$ reduces the temporal error constant, and illustrate the effect of the fractional order on Benjamin--Feir patterns.
+We have presented and analyzed a linearized fourth-order compact BDF2-$\theta$ scheme for the two-dimensional space-fractional complex Ginzburg--Landau equation. An energy identity for BDF2-$\theta$ and an estimate for the complex diffusion coefficient yield stability and convergence of order $O(\tau^2+h^4)$ for $0\le\theta\le\nu/(\nu+\abs{\nu+\mathrm{i}\eta})$. The same results hold, under the same condition on $\theta$, for the multistep compact ADI scheme used in the computations. This scheme, combined with a Gohberg--Semencul direct solver, costs $O(M^2\log M)$ per step with $O(M)$ memory per operator. The experiments confirm the predicted orders, show that $\theta>0$ reduces the temporal error constant, and illustrate the effect of the fractional order on Benjamin--Feir patterns.
 
-Two questions remain open: a stability proof for the factorized ADI scheme with complex $\mu$, and whether the restriction on $\theta$ can be removed. Natural extensions are variable time steps and spatial discretizations with conserved or dissipated discrete energies.
+It remains open whether the restriction on $\theta$ can be removed. Natural extensions are variable time steps and spatial discretizations with conserved or dissipated discrete energies.
 
 \section*{Data availability}
 The code and all data needed to reproduce the results are available at \url{https://github.com/YanK1n9/fourth-order-compact-scheme-for-fractional-Ginzburg-Landau}.

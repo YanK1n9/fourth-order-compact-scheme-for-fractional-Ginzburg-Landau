@@ -13,7 +13,7 @@ MATLAB and Python (NumPy/SciPy) implementation of a linearized fourth-order comp
 | Time | BDF2-θ, linearized by extrapolation |
 | Space | Fractional centered difference with a fourth-order compact operator (1 < α, β ≤ 2) |
 | Solver | Multi-step compact ADI; 1D Toeplitz systems solved directly by the Gohberg–Semencul formula, O(M² log M) per step |
-| Theory | Solvability, stability and convergence O(τ² + h⁴) in the discrete L² norm (energy method), for 0 ≤ θ ≤ ν/(ν + \|ν + iη\|) |
+| Theory | Solvability, stability and convergence of both the unsplit and the ADI scheme, O(τ² + h⁴) in the discrete L² norm (energy method), for 0 ≤ θ ≤ ν/(ν + \|ν + iη\|) |
 
 ## Numerical verification
 
@@ -48,7 +48,7 @@ The space and time orders are measured separately (`convergence_study.py`, about
 
 ## Manuscript
 
-The rewritten manuscript is in [`manuscript/`](manuscript), in English ([`paper_en.pdf`](manuscript/paper_en.pdf)) and Chinese ([`paper_zh.pdf`](manuscript/paper_zh.pdf)), with LaTeX sources (compile with `xelatex`). Compared with the earlier draft (the PDF in the repository root), it has a new abstract and introduction, a new energy identity for BDF2-θ, an estimate for the complex coefficient ν + iη, the fast solver, and numerical results that test the spatial and temporal orders separately. The references were checked against Crossref. Upload materials with filled-in metadata are in [`manuscript/arxiv/`](manuscript/arxiv), [`manuscript/zenodo/`](manuscript/zenodo) and [`manuscript/chinaxiv/`](manuscript/chinaxiv). The preprint is archived on Zenodo: [10.5281/zenodo.25333724](https://doi.org/10.5281/zenodo.25333724). To cite this work, use the "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)).
+The rewritten manuscript is in [`manuscript/`](manuscript), in English ([`paper_en.pdf`](manuscript/paper_en.pdf)) and Chinese ([`paper_zh.pdf`](manuscript/paper_zh.pdf)), with LaTeX sources (compile with `xelatex`). Compared with the earlier draft (the PDF in the repository root), it has a new abstract and introduction, a new energy identity for BDF2-θ, an estimate for the complex coefficient ν + iη, the fast solver, and numerical results that test the spatial and temporal orders separately. The references were checked against Crossref. Upload materials with filled-in metadata are in [`manuscript/arxiv/`](manuscript/arxiv), [`manuscript/zenodo/`](manuscript/zenodo) and [`manuscript/chinaxiv/`](manuscript/chinaxiv). The preprint is archived on Zenodo: [10.5281/zenodo.25639865](https://doi.org/10.5281/zenodo.25639865). To cite this work, use the "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)).
 
 ## Fast solver and further experiments
 
